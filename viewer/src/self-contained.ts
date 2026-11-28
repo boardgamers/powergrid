@@ -1,6 +1,7 @@
 import { cloneDeep } from 'lodash';
 import { Move, Phase, setup, stripSecret } from 'powergrid-engine';
 import { isAnalysisMoneyCommand } from 'powergrid-engine/src/analysis-money';
+import { ended as engineEnded, moveAI as engineMoveAI } from 'powergrid-engine/src/engine';
 import type { GameState, MapName, PowerPlantDeck, Variant } from 'powergrid-engine/src/gamestate';
 import { customMaps, maps } from 'powergrid-engine/src/maps';
 import type { PremoveCommand } from 'powergrid-engine/src/premoves';
@@ -87,6 +88,18 @@ function launchSelfContained(selector = '#app') {
 
     for (const player of gameState.players) {
         if (player.id != playerIndex) player.isAI = true;
+    }
+
+    // Dev: ?autoplay=permit lets every seat play by bot until this seat holds a plant waiting for its permit in
+    // Bureaucracy (ParisCustom), to see how that looks.
+    if (params.get('autoplay') === 'permit') {
+        for (let n = 0; n < 20000 && !engineEnded(gameState); n++) {
+            const me = gameState.players[playerIndex];
+            if (gameState.phase === Phase.Bureaucracy && me.permitPlants?.length && me.availableMoves) break;
+            const idx = gameState.players.findIndex((p) => p.availableMoves);
+            if (idx < 0) break;
+            gameState = engineMoveAI(gameState, idx);
+        }
     }
 
     // Mimic BGS's "Undo my move" in a game against bots: every committed move of the

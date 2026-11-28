@@ -3,7 +3,16 @@ import { geographyLoaders } from './loaders';
 
 export type GeographyStyle = 'terrain' | 'wash' | 'line' | 'none';
 export type MapBounds = { x: number; y: number; width: number; height: number };
-export type MapGeography = { name: string; land: string[]; context: string[]; cities: [string, number, number][] };
+export type MapGeography = {
+    name: string;
+    land: string[];
+    context: string[];
+    cities: [string, number, number][];
+    // Optional extras (ParisCustom): rivers drawn on the land as stroked paths, and faint district lines + labels.
+    water?: { d: string; width: number }[];
+    districts?: string[];
+    districtLabels?: [string, number, number][];
+};
 
 let byName: Record<string, MapGeography> = {};
 const keys: Record<string, string> = require('./names.json');

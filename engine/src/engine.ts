@@ -27,6 +27,7 @@ import {
 } from './choice-revisions';
 import { originalTopPlants, removedPlants, spainStep2Plants, SPAIN_STEP_2_PLANTS } from './deckChanges';
 import {
+    awaitsPermit,
     countHeldPowerPlants,
     GameOptions,
     GameState,
@@ -1317,7 +1318,10 @@ export function move(
                         } else {
                             G.players.forEach((p) => {
                                 p.passed = p.isDropped;
-                                p.powerPlantsNotUsed = p.powerPlants.map((pp) => pp.number);
+                                // ParisCustom (permits): a plant still waiting for its permit is not offered.
+                                p.powerPlantsNotUsed = p.powerPlants
+                                    .filter((pp) => !awaitsPermit(p, pp))
+                                    .map((pp) => pp.number);
                             });
                             G.phase = Phase.Bureaucracy;
                             G.currentPlayers = G.playerOrder.filter(
@@ -1639,7 +1643,11 @@ export function move(
                             addPowerPlant(G);
                         }
 
+                        applyTribute(G);
                         G.round++;
+                        startStrikes(G);
+                        // ParisCustom (permits): every plant bought last round has its permit now.
+                        G.players.forEach((p) => delete p.permitPlants);
 
                         if (G.map.name != 'Baden-Württemberg') {
                             // Baden-Württemberg: player order is determined AFTER the auction phase, not before it.
@@ -2493,6 +2501,55 @@ export function updatePlayerCapacity(player: Player) {
     });
 }
 
+/** ParisCustom (la greve): a drawn plant whose number a place in play carries puts that place on notice for next round. */
+function noticeStrike(G: GameState, plant: PowerPlant): void {
+    if (G.map.name !== 'ParisCustom') return;
+    const city = G.map.cities.find((c) => c.strike === Math.floor(plant.number));
+    if (!city || G.strikeNotice?.includes(city.name)) return;
+    G.strikeNotice = [...(G.strikeNotice || []), city.name];
+    G.log.push({ type: 'event', event: `La grève! ${city.name} will be on strike next round.` });
+}
+
+/** ParisCustom (the Versailles tribute): the court collects in Step 1; from Step 2, the Revolution makes it pay. */
+export function applyTribute(G: GameState): void {
+    const t = G.map.tribute;
+    if (!t) return;
+    const owners = G.players.filter((p) => !p.isDropped && p.cities.some((c) => c.name === t.city));
+    if (!owners.length) return;
+    const others = (owner: Player) => G.players.filter((p) => p !== owner && !p.isDropped);
+    for (const owner of owners) {
+        const name = owner.name ?? `Player ${owner.id}`;
+        let total = 0;
+        if (G.step === 1) {
+            for (const p of others(owner)) {
+                const amount = Math.min(t.collect, p.money);
+                p.money -= amount;
+                owner.money += amount;
+                total += amount;
+            }
+            G.log.push({ type: 'event', event: `${t.city}: the court's tribute, ${name} collects $${total}.` });
+        } else {
+            for (const p of others(owner)) {
+                const amount = Math.min(t.pay, owner.money);
+                owner.money -= amount;
+                p.money += amount;
+                total += amount;
+            }
+            G.log.push({ type: 'event', event: `${t.city}: the Revolution! ${name} pays out $${total}.` });
+        }
+    }
+}
+
+/** ParisCustom (la greve): last round's notices become this round's strikes. */
+function startStrikes(G: GameState): void {
+    if (G.map.name !== 'ParisCustom') return;
+    G.strikes = G.strikeNotice || [];
+    G.strikeNotice = [];
+    if (G.strikes.length) {
+        G.log.push({ type: 'event', event: `On strike this round (no new houses): ${G.strikes.join(', ')}.` });
+    }
+}
+
 export function addPowerPlant(G: GameState): void {
     // Manhattan: the draw deck can run dry mid-round during an auction, not only at
     // Bureaucracy. Fire the depletion transition the instant it does, so the first
@@ -2605,6 +2662,7 @@ export function addPowerPlant(G: GameState): void {
                     type: 'event',
                     event: `Power Plant ${plantLabel(powerPlant.number)} drawn from the deck.`,
                 });
+                noticeStrike(G, powerPlant);
             }
         }
 
@@ -3247,7 +3305,8 @@ function calculateCitiesPowered(G: GameState) {
 export function calculateMaxCitiesPowered(G: GameState, player: Player) {
     // Australia's uranium mines never power cities, so they are excluded from the
     // powering combinations (this also keeps the 2^n permutation set smaller).
-    const countablePlants = player.powerPlants.filter((pp) => !isUraniumMine(G, pp));
+    // ParisCustom: a plant still waiting for its permit powers nothing this round (also at the game's end).
+    const countablePlants = player.powerPlants.filter((pp) => !isUraniumMine(G, pp) && !awaitsPermit(player, pp));
     const permutations: PowerPlant[][] = [];
     for (let i = 0; i < Math.pow(2, countablePlants.length); i++) {
         const perm: PowerPlant[] = [];
@@ -3398,6 +3457,10 @@ function toResourcesPhase(G: GameState) {
 export function endAuction(G: GameState, winningPlayer: Player, bid: number) {
     winningPlayer.powerPlants.push(G.chosenPowerPlant!);
     winningPlayer.money -= bid;
+    // ParisCustom (permits): from Step 2 on, a plant bought now waits for its permit until next round.
+    if (G.map.name === 'ParisCustom' && G.step >= 2) {
+        winningPlayer.permitPlants = [...(winningPlayer.permitPlants || []), G.chosenPowerPlant!.number];
+    }
 
     if (G.options.trackTotalSpent) {
         winningPlayer.totalSpentPlants += bid;

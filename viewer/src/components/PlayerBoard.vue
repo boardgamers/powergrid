@@ -251,7 +251,14 @@
 import { playerSymbol } from '../player-colors';
 import { colorText } from '../player-colors';
 import { MoveName, Player } from 'powergrid-engine';
-import { Phase, playerTimeUsed, PowerPlant, PowerPlantType, ResourceType } from 'powergrid-engine/src/gamestate';
+import {
+    awaitsPermit,
+    Phase,
+    playerTimeUsed,
+    PowerPlant,
+    PowerPlantType,
+    ResourceType,
+} from 'powergrid-engine/src/gamestate';
 import { Vue, Component, Prop, Inject } from 'vue-property-decorator';
 import { Preferences } from '../types/ui-data';
 import { formatDuration } from '../util/time';
@@ -385,6 +392,9 @@ export default class PlayerBoard extends Vue {
     }
 
     activationState(plant: PowerPlant) {
+        // ParisCustom: a plant waiting for its permit shows it from the moment it is bought, on every board,
+        // so the buyer (and everyone else) can plan Building and Resources around it.
+        if (awaitsPermit(this.player, plant)) return 'permit';
         if (!this.isPlayer || this.phase !== Phase.Bureaucracy || this.isMine(plant)) return undefined;
         if (!this.player.powerPlantsNotUsed.includes(plant.number)) return 'used';
         const fuel = [

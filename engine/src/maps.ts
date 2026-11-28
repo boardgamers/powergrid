@@ -21,6 +21,7 @@ import { map as manhattan } from './maps/manhattan';
 import { map as middleeast } from './maps/middleeast';
 import { map as northamerica } from './maps/northamerica';
 import { map as northerneurope } from './maps/northerneurope';
+import { map as paris } from './maps/paris';
 import { map as quebec } from './maps/quebec';
 import { map as russia } from './maps/russia';
 import { map as southafrica } from './maps/southafrica';
@@ -68,6 +69,11 @@ export interface City {
     // SwitzerlandCustom: an Alpine city. Each ecological plant its owner fires powers one more city,
     // up to the number of Alpine cities that player owns (see alpineBonusLeft).
     alpine?: boolean;
+    // ParisCustom (la greve): this place's staff can strike. When the power plant with this number is drawn into
+    // the market, the place goes on strike next round.
+    strike?: number;
+    // Purely visual: a small gold crown on the city (ParisCustom's Versailles).
+    crown?: boolean;
 }
 
 export interface Connection {
@@ -82,6 +88,8 @@ export interface Connection {
     air?: boolean;
     // Purely visual: a railway (SwitzerlandCustom's Glacier Express), drawn as red rails with ties. Pricing is unchanged.
     rail?: boolean;
+    // Purely visual: the rails' colour, when not the Swiss red (ParisCustom's RER C to Versailles is gold).
+    railColor?: string;
     // Does not count when deciding which regions are neighbours (region selection).
     // The link itself still exists whenever both of its cities are in play.
     ignoreForRegions?: boolean;
@@ -183,6 +191,10 @@ export interface GameMap {
     // cost (there is no sea edge) and pay 10+position*5 + this surcharge.
     crossIslandSurcharge?: number;
     mapSpecificRules?: string;
+    // ParisCustom (the Versailles tribute): at the end of each round, every owner of this city collects `collect`
+    // from each other player while the game is in Step 1; from Step 2 on (the Revolution) every owner PAYS `pay`
+    // to each other player. Nobody pays more than they have.
+    tribute?: { city: string; collect: number; pay: number };
     // Cities where a player's first house (or second network) must be placed.
     // Used by Japan: only the 6 designated starting cities are valid first builds,
     // and a second disconnected network can only begin in one of these cities.
@@ -202,7 +214,7 @@ export interface GameMap {
 }
 
 // Community custom maps: selectable by name, never drawn by 'Random'.
-export const customMaps: GameMap[] = [hawaii, switzerland];
+export const customMaps: GameMap[] = [hawaii, switzerland, paris];
 
 export const maps: GameMap[] = [
     america,

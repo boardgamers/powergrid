@@ -78,6 +78,11 @@
                 stroke-linejoin="round"
             />
         </g>
+        <!-- ParisCustom (permits): bought this round from Step 2, powers nothing until next round. -->
+        <g v-if="activationState === 'permit'" class="plant-activation-badge" pointer-events="none">
+            <circle cx="56" cy="3" r="8" fill="#8a6400" stroke="#fff3c4" stroke-width="1.5" />
+            <text x="56" y="6.5" text-anchor="middle" style="font-size: 10px; font-weight: bold" fill="#fff3c4">P</text>
+        </g>
         <defs>
             <linearGradient id="hybrid" x1="0" y1="0" x2="100%" y2="100%">
                 <stop offset="50%" stop-color="#8b4513" />
@@ -118,7 +123,7 @@ export default class Card extends Mixins(Piece) {
     hasDiscount?: boolean;
 
     @Prop()
-    activationState?: 'used' | 'unavailable' | 'ready' | 'idle';
+    activationState?: 'used' | 'unavailable' | 'ready' | 'idle' | 'permit';
 
     // The shuffled decks number extra copies 46.1 and 46.2; the card shows 46.
     get printedNumber() {
@@ -128,6 +133,8 @@ export default class Card extends Mixins(Piece) {
     get activationLabel() {
         return this.activationState === 'used'
             ? 'Activated'
+            : this.activationState === 'permit'
+            ? 'Waiting for its permit: powers from next round'
             : this.activationState === 'unavailable'
             ? 'Not enough fuel'
             : this.activationState === 'ready'
@@ -183,6 +190,10 @@ export default class Card extends Mixins(Piece) {
 }
 </script>
 <style lang="scss">
+/* ParisCustom: the card fades while it waits for its permit; the gold P stays bright. */
+.plant-permit > *:not(.plant-activation-badge) {
+    opacity: 0.5;
+}
 .plant-used > rect:first-of-type {
     stroke: #183b32;
     stroke-width: 3px;

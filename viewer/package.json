@@ -1,6 +1,6 @@
 {
 	"name": "powergrid-viewer",
-	"version": "2.3.35",
+	"version": "2.3.36",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/boardgamers/powergrid.git",

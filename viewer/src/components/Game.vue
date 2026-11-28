@@ -253,6 +253,8 @@
                             :buildableCities="getBuildableCities()"
                             :buildPrices="getBuildableCityPrices()"
                             :blockedCities="G.blockedCities"
+                            :strikes="G.strikes"
+                            :strikeNotice="G.strikeNotice"
                             :pickableRegions="getPickableRegions()"
                             :noUraniumRegions="G.map.noUraniumRegions"
                             :houseLegend="G.map.houseLegend"
@@ -1223,6 +1225,7 @@ import Resources from './boards/Resources.vue';
 import ResupplyBadge from './boards/ResupplyBadge.vue';
 import { LogMove } from 'powergrid-engine/src/log';
 import {
+    awaitsPermit,
     isUraniumMine,
     Phase,
     playerTimeUsed,
@@ -1607,10 +1610,12 @@ export default class Game extends Vue {
             return undefined;
         const player = this.G.players[this.player];
         if (!player) return undefined;
+        // ParisCustom: a plant bought this round from Step 2 waits for its permit and adds nothing yet.
+        const plants = player.powerPlants.filter((plant) => !awaitsPermit(player, plant));
         return (
-            player.powerPlants.reduce((total, plant) => total + plant.citiesPowered, 0) +
+            plants.reduce((total, plant) => total + plant.citiesPowered, 0) +
             // SwitzerlandCustom: +1 per green plant, up to the Alpine cities owned.
-            (this.G.map ? Math.min(alpineCitiesOwned(this.G, player), player.powerPlants.filter(alpineEligible).length) : 0)
+            (this.G.map ? Math.min(alpineCitiesOwned(this.G, player), plants.filter(alpineEligible).length) : 0)
         );
     }
 
@@ -2172,7 +2177,9 @@ export default class Game extends Vue {
 
                 if (
                     this.G.phase != Phase.Bureaucracy ||
-                    player.powerPlantsNotUsed.length == player.powerPlants.length
+                    // ParisCustom: plants waiting for their permit were never available, so they don't count as used.
+                    player.powerPlantsNotUsed.length ==
+                        player.powerPlants.filter((p) => !awaitsPermit(player, p)).length
                 ) {
                     const lastMove = this.G.log[this.G.log.length - 1] as LogMove;
                     if (lastMove.player != this.player || lastMove.move.name == MoveName.Pass) {
@@ -3107,7 +3114,9 @@ export default class Game extends Vue {
     // phase can cover every city they own — if so, the unused plants are
     // surplus and passing without them is not worth a warning.
     canPowerAllCitiesWithUsedPlants(player: Player): boolean {
-        const usedPlants = player.powerPlants.filter((p) => !player.powerPlantsNotUsed.includes(p.number));
+        const usedPlants = player.powerPlants.filter(
+            (p) => !player.powerPlantsNotUsed.includes(p.number) && !awaitsPermit(player, p)
+        );
         return usedPlants.reduce((sum, p) => sum + p.citiesPowered, 0) >= player.cities.length;
     }
 
@@ -3191,7 +3200,9 @@ export default class Game extends Vue {
         const player = this.player === undefined ? undefined : this.G?.players[this.player];
         // Powering can be simultaneous: use this player's activation state rather
         // than the log tail, which may include other players' actions.
-        return !!player?.powerPlants.some((plant) => !player.powerPlantsNotUsed.includes(plant.number));
+        return !!player?.powerPlants.some(
+            (plant) => !player.powerPlantsNotUsed.includes(plant.number) && !awaitsPermit(player, plant)
+        );
     }
 
     // Check this building turn, not the player's total city count from older rounds.

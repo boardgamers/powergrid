@@ -14,6 +14,7 @@ export const geographyLoaders = {
     "germany": () => import(/* webpackChunkName: "geography-germany" */ "./assets/germany.json"),
     "hawaii": () => import(/* webpackChunkName: "geography-hawaii" */ "./assets/hawaii.json"),
     "switzerland": () => import(/* webpackChunkName: "geography-switzerland" */ "./assets/switzerland.json"),
+    "paris": () => import(/* webpackChunkName: "geography-paris" */ "./assets/paris.json"),
     "indian": () => import(/* webpackChunkName: "geography-indian" */ "./assets/indian.json"),
     "italy": () => import(/* webpackChunkName: "geography-italy" */ "./assets/italy.json"),
     "japan": () => import(/* webpackChunkName: "geography-japan" */ "./assets/japan.json"),

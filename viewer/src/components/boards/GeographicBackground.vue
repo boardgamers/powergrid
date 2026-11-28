@@ -37,6 +37,42 @@
                     stroke-opacity="0.65"
                     :stroke-width="1.6 / Math.max(...ratio)"
                 />
+                <!-- ParisCustom: faint district lines and numbers, then the rivers, all under the network. -->
+                <path
+                    v-for="(path, i) in appearance === 'line' ? [] : geography.districts || []"
+                    :key="'district' + i"
+                    :d="path"
+                    fill="none"
+                    stroke="#7c6f52"
+                    stroke-opacity="0.32"
+                    stroke-width="2"
+                    stroke-dasharray="7 6"
+                    stroke-linecap="round"
+                />
+                <text
+                    v-for="([label, x, y], i) in appearance === 'line' ? [] : geography.districtLabels || []"
+                    :key="'dlabel' + i"
+                    :x="x"
+                    :y="y"
+                    text-anchor="middle"
+                    dominant-baseline="middle"
+                    font-size="34"
+                    font-weight="bold"
+                    fill="#7c6f52"
+                    fill-opacity="0.22"
+                >
+                    {{ label }}
+                </text>
+                <path
+                    v-for="(river, i) in geography.water || []"
+                    :key="'water' + i"
+                    :d="river.d"
+                    fill="none"
+                    stroke="#8fc3e3"
+                    :stroke-width="river.width"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                />
             </g>
         </g>
     </g>

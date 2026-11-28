@@ -994,6 +994,11 @@ export function buildOptions(G: GameState, player: Player): { name: string; pric
             city.price = 9999;
             return;
         }
+        // ParisCustom (la greve): a place on strike takes no new houses this round. It stays transitable.
+        if (G.strikes?.includes(city.name)) {
+            city.price = 9999;
+            return;
+        }
         const othersCount = G.players.filter((p) => p.cities.find((c) => city.name == c.name)).length;
 
         // Transregional cities (e.g. Strasbourg on Baden-Württemberg) are only open

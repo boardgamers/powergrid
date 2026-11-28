@@ -134,7 +134,7 @@
                 :x2="getX2(connection)"
                 :y2="getY2(connection)"
                 stroke-width="16"
-                :stroke="RAIL"
+                :stroke="connection.railColor || RAIL"
                 stroke-dasharray="3 9"
             />
         </template>
@@ -273,6 +273,72 @@
                     stroke-linejoin="round"
                 />
                 <polygon points="-4.6,-2.3 0,-10 4.6,-2.3 2,-4 0,-1.5 -2,-4" fill="white" />
+            </g>
+        </template>
+
+        <!-- ParisCustom: a small gold crown on Versailles, drawn BEHIND the city, peeking over the top of the ring. -->
+        <template v-for="city in cities">
+            <g
+                v-if="city.crown"
+                :key="city.name + '_crown'"
+                pointer-events="none"
+                :transform="`translate(${city.x}, ${city.y - 28}) scale(1.15)`"
+            >
+                <title>{{ city.name }}</title>
+                <polygon
+                    points="-12,8 -12,-6 -6,1 0,-10 6,1 12,-6 12,8"
+                    fill="#d4a72c"
+                    stroke="#6b4e0e"
+                    stroke-width="1.6"
+                    stroke-linejoin="round"
+                />
+                <circle cx="0" cy="-10" r="2.2" fill="#fff3c4" stroke="#6b4e0e" stroke-width="1" />
+                <circle cx="-12" cy="-6" r="1.8" fill="#fff3c4" stroke="#6b4e0e" stroke-width="1" />
+                <circle cx="12" cy="-6" r="1.8" fill="#fff3c4" stroke="#6b4e0e" stroke-width="1" />
+            </g>
+        </template>
+
+        <!-- ParisCustom (la grève): each staffed place shows its plant number. On strike this round = red ring and
+             tag (no new houses; still transitable); on notice for next round = amber. -->
+        <template v-for="city in cities">
+            <g v-if="city.strike !== undefined" :key="city.name + '_strike'" pointer-events="none">
+                <title>{{ strikeTitle(city) }}</title>
+                <circle
+                    v-if="strikeState(city)"
+                    :cx="city.x"
+                    :cy="city.y"
+                    r="31"
+                    fill="none"
+                    :stroke="strikeState(city) === 'strike' ? '#c0392b' : '#e8a33d'"
+                    stroke-width="4"
+                    stroke-dasharray="7 4"
+                />
+                <rect
+                    :x="city.x + 13"
+                    :y="city.y + 11"
+                    width="22"
+                    height="15"
+                    rx="4"
+                    :fill="
+                        strikeState(city) === 'strike'
+                            ? '#c0392b'
+                            : strikeState(city) === 'notice'
+                            ? '#e8a33d'
+                            : '#fffdf5'
+                    "
+                    stroke="#3b2a05"
+                    stroke-width="1"
+                />
+                <text
+                    :x="city.x + 24"
+                    :y="city.y + 18.5"
+                    text-anchor="middle"
+                    dominant-baseline="central"
+                    style="font-size: 11px; font-weight: bold"
+                    :fill="strikeState(city) ? 'white' : '#3b2a05'"
+                >
+                    {{ city.strike }}
+                </text>
             </g>
         </template>
 
@@ -694,6 +760,8 @@ export default class Map extends Vue {
     @Prop() buildPrices?: Record<string, { price?: number; jumpPrice?: number }>;
     // Manhattan: spaces blocked for this player count — transitable but never buildable.
     @Prop() blockedCities?: string[];
+    @Prop() strikes?: string[];
+    @Prop() strikeNotice?: string[];
     // chooseRegions draft: region names the current player may pick this turn.
     @Prop() pickableRegions?: string[];
     // Regions where nuclear plants are banned; each gets a struck-through marker.
@@ -838,7 +906,7 @@ export default class Map extends Vue {
     readonly RAIL_BED = '#f3ead6';
 
     linkOuter(c: Connection) {
-        return c.sea ? this.SEA_OUTER : c.air ? this.AIR_OUTER : c.rail ? this.RAIL : 'black';
+        return c.sea ? this.SEA_OUTER : c.air ? this.AIR_OUTER : c.rail ? c.railColor || this.RAIL : 'black';
     }
 
     linkInner(c: Connection) {
@@ -1032,6 +1100,22 @@ export default class Map extends Vue {
 
     isBlocked(city: City) {
         return !!this.blockedCities && this.blockedCities.includes(city.name);
+    }
+
+    /** ParisCustom (la grève): 'strike' this round, 'notice' for next round, or undefined. */
+    strikeState(city: City): 'strike' | 'notice' | undefined {
+        if (this.strikes?.includes(city.name)) return 'strike';
+        if (this.strikeNotice?.includes(city.name)) return 'notice';
+        return undefined;
+    }
+
+    strikeTitle(city: City) {
+        const state = this.strikeState(city);
+        return state === 'strike'
+            ? `${city.name}: on strike this round — no new houses (you can still pass through)`
+            : state === 'notice'
+            ? `${city.name}: strike notice — on strike next round`
+            : `${city.name}: strikes when power plant ${city.strike} is drawn`;
     }
 
     build(city: City) {

@@ -36,7 +36,8 @@ export type MapName =
     | 'Manhattan'
     | 'Chile'
     | 'HawaiiCustom'
-    | 'SwitzerlandCustom';
+    | 'SwitzerlandCustom'
+    | 'ParisCustom';
 export type Variant = 'original' | 'recharged';
 // 'standard' is the base game's deck; deck1 and deck2 are The New Power Plants
 // (Set 1) and Set 2. 'shuffled' plays every plant of all three decks together;
@@ -164,6 +165,9 @@ export interface Player {
     housesLeft: number;
     cities: CityPosition[];
     powerPlantsNotUsed: number[];
+    // ParisCustom (permits): plants bought this round from Step 2 on. They wait for their permit and power
+    // nothing until next round. Cleared when the round ends.
+    permitPlants?: number[];
     availableMoves: AvailableMoves | null;
     lastMove: Move | null;
     isDropped: boolean;
@@ -326,6 +330,10 @@ export interface GameState {
     // Blocked spaces stay in the connection graph — they are transitable (flat-5
     // per space) but can never hold a house. Chosen by GameMap.blockSpaces.
     blockedCities?: string[];
+    // ParisCustom (la greve): places on strike THIS round (no new houses; still transitable, owners unaffected),
+    // and the strike notice for NEXT round (a strike place's plant number was drawn into the market this round).
+    strikes?: string[];
+    strikeNotice?: string[];
     /**
      * Tentative-turn marker. `true` (or `undefined`, for robustness with states saved
      * before this flag existed) when the state is committed: the last mover can no
@@ -343,6 +351,11 @@ export interface GameState {
 // deck setup), so the type check alone identifies them.
 export function isUraniumMine(G: GameState, plant: PowerPlant): boolean {
     return G.map.name === 'Australia' && plant.type === PowerPlantType.Uranium;
+}
+
+// ParisCustom (permits): a plant bought from Step 2 on waits for its permit and powers nothing until next round.
+export function awaitsPermit(player: Player, plant: PowerPlant): boolean {
+    return !!player.permitPlants?.includes(plant.number);
 }
 
 // Total time a player has spent on the clock, in milliseconds, including the clock

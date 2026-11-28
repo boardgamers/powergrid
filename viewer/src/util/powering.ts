@@ -1,7 +1,7 @@
 import type { GameState, Move, Player } from 'powergrid-engine';
 import { move as applyMove, MoveName } from 'powergrid-engine';
 import { alpineCitiesOwned, alpineEligible } from 'powergrid-engine/src/available-moves';
-import { isUraniumMine, Phase } from 'powergrid-engine/src/gamestate';
+import { awaitsPermit, isUraniumMine, Phase } from 'powergrid-engine/src/gamestate';
 
 /**
  * Every fuel-free plant, each move taken from the engine's offer AFTER the previous one is applied: an offer can
@@ -27,7 +27,11 @@ export function freePlantMoves(state: GameState, seat: number): Move[] {
 export function poweredCities(state: GameState, player: Player): number {
     // Pass resets citiesPowered; the used cards keep the result visible until the next round.
     const used = player.powerPlants.filter(
-        (plant) => !isUraniumMine(state, plant) && !player.powerPlantsNotUsed.includes(plant.number)
+        (plant) =>
+            !isUraniumMine(state, plant) &&
+            !player.powerPlantsNotUsed.includes(plant.number) &&
+            // ParisCustom: a plant waiting for its permit was never offered, so it isn't "used".
+            !awaitsPermit(player, plant)
     );
     const output =
         used.reduce((total, plant) => total + plant.citiesPowered, 0) +

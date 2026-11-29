@@ -33,6 +33,17 @@ function launchSelfContained(selector = '#app') {
     mountSoundTests(emitter);
     installLocalChat(emitter);
 
+    // Sandbox: ?skins=foil,chrome,glitter gives seats 1, 2, 3... those house skins (as BGS would send them).
+    const skins = params.get('skins');
+    if (skins) {
+        emitter.emit('preferences', {
+            locale: 'en',
+            bgs: {
+                players: skins.split(',').map((houseEffect) => ({ pro: true, sharedPreferences: { houseEffect } })),
+                playerColors: [],
+            },
+        });
+    }
     const holiday = params.get('holiday');
     if (holiday === 'on' || holiday === 'calm' || holiday === 'off') {
         emitter.emit('preferences', { locale: 'en', holidayDecorations: holiday });

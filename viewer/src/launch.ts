@@ -48,6 +48,7 @@ function launch(selector: string) {
             colorBlind: false,
             textActions: false,
             holidayDecorations: 'on' as const,
+            othersHouseEffects: 'on' as const,
             showUnselectedRegions: true,
             adjustPlayerOrder: false,
 

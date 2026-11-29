@@ -11,7 +11,8 @@ export type Preferences = {
     bgs?: {
         playerSymbols?: string[];
         playerColors?: string[];
-        players?: { pro: boolean }[];
+        // sharedPreferences: each seat's BGS *shared* preferences (e.g. houseEffect), resolved by the platform.
+        players?: { pro: boolean; sharedPreferences?: Record<string, string | boolean> }[];
         supporterBadge?: { url: string; label: string };
     };
     analysis?: boolean;
@@ -20,6 +21,8 @@ export type Preferences = {
     textActions?: boolean;
     /** Christmas snow and lights on houses, Dec 1 - Jan 6. Absent = on. */
     holidayDecorations?: 'on' | 'calm' | 'off';
+    /** How OTHER players' house skins look to this watcher. Absent = on. */
+    othersHouseEffects?: 'on' | 'calm' | 'off';
     /** Legacy host preference; help indicators are now always visible. */
     disableHelp?: boolean;
     showUnselectedRegions?: boolean;

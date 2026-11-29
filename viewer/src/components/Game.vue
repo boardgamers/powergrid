@@ -727,9 +727,22 @@
                 />
                 <!-- Christmas season only (Dec 1 - Jan 6): on a row of its own so it is
                      noticed, and gone by itself afterwards. Cycles On -> Calm -> Off. -->
+                <!-- Others' house skins: only when someone else at the table wears one. Left of the snowflake,
+                     so it stays put when the snowflake leaves in January. Cycles On -> Calm -> Off. -->
+                <BoardOption
+                    v-if="othersWearSkins"
+                    transform="translate(15, 133)"
+                    :width="30"
+                    :height="32"
+                    control="skins"
+                    :icon="'skins-' + othersSkinsSetting"
+                    :label="othersSkinsLabel"
+                    :active="othersSkinsSetting !== 'off'"
+                    @click="cycleOthersHouseEffects()"
+                />
                 <BoardOption
                     v-if="holidaySeason"
-                    transform="translate(15, 133)"
+                    :transform="`translate(${othersWearSkins ? 50 : 15}, 133)`"
                     :width="30"
                     :height="32"
                     control="holiday"
@@ -1236,6 +1249,7 @@ import {
 import { City, maps, mapsRecharged } from 'powergrid-engine/src/maps';
 import { formatDuration } from '../util/time';
 import { HolidayDecorations, inHolidaySeason, nextHolidaySetting } from '../util/holiday';
+import { nextOthersHouseEffects, OthersHouseEffects, othersWearSkins } from '../util/house-effects';
 import { playerOrderForDisplay } from '../util/player-order';
 import { freePlantMoves, canAutoFinishPowering, poweredCities } from '../util/powering';
 import { bidRevision, canReopenPowering } from 'powergrid-engine/src/choice-revisions';
@@ -3233,6 +3247,25 @@ export default class Game extends Vue {
     get holidayLabel(): string {
         const now = { on: 'On', calm: 'Calm (lights still)', off: 'Off' }[this.holidaySetting];
         return `Holiday decorations: ${now}`;
+    }
+
+    get othersWearSkins(): boolean {
+        return othersWearSkins(this.preferences, this.G?.players.length ?? 0, this.player);
+    }
+
+    get othersSkinsSetting(): OthersHouseEffects {
+        return this.preferences.othersHouseEffects ?? 'on';
+    }
+
+    get othersSkinsLabel(): string {
+        const now = { on: 'On', calm: 'Calm (still)', off: 'Off' }[this.othersSkinsSetting];
+        return `Other players' house skins: ${now}`;
+    }
+
+    cycleOthersHouseEffects() {
+        const value = nextOthersHouseEffects(this.preferences.othersHouseEffects);
+        this.$set(this.preferences, 'othersHouseEffects', value);
+        this.emitter.emit('update:preference', { name: 'othersHouseEffects', value });
     }
 
     cycleHolidayDecorations() {

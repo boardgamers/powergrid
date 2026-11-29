@@ -56,6 +56,17 @@
                 </g>
                 <path v-if="icon === 'holiday-off'" d="M2 20L20 2" stroke-width="2.4" />
             </g>
+            <!-- Others' house skins: a sparkle; Calm adds a pause mark, Off strikes it through. -->
+            <g v-else-if="icon.startsWith('skins-')">
+                <path
+                    d="M11 1L13 9L21 11L13 13L11 21L9 13L1 11L9 9Z M18 2L18.8 4.2L21 5L18.8 5.8L18 8L17.2 5.8L15 5L17.2 4.2Z"
+                    :opacity="icon === 'skins-on' ? 1 : 0.55"
+                />
+                <g v-if="icon === 'skins-calm'" stroke-width="2.4">
+                    <path d="M16 15V21M20 15V21" />
+                </g>
+                <path v-if="icon === 'skins-off'" d="M2 20L20 2" stroke-width="2.4" />
+            </g>
             <path v-else d="M2 2V20H21M5 15L10 8L15 11L21 3M16 3H21V8" />
         </g>
         <path

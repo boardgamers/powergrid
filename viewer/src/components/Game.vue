@@ -33,7 +33,11 @@
             @touchcancel="onSceneTouchEnd"
         >
             <rect class="board-surface" width="100%" height="100%" x="0" y="0" :fill="boardSurface" />
-            <HouseSkinDefs :preferences="preferences" :colors="playerColors" />
+            <HouseSkinDefs
+                :preferences="preferences"
+                :colors="playerColors"
+                :previewColor="housePickerOpen && canPickHouseLook ? playerColors[player] : undefined"
+            />
             <defs>
                 <clipPath :id="geographyClipId" clipPathUnits="userSpaceOnUse">
                     <rect x="0" y="0" :width="sceneViewBox.split(' ')[2]" :height="sceneViewBox.split(' ')[3]" />
@@ -258,7 +262,7 @@
                             :strikeNotice="G.strikeNotice"
                             :pickableRegions="getPickableRegions()"
                             :noUraniumRegions="G.map.noUraniumRegions"
-                            :houseLegend="G.map.houseLegend"
+                            :houseLegend="houseLegend"
                             :devBackdrop="G.map.devBackdrop"
                             :mapRotation="mapRotation"
                             @build="build($event)"
@@ -728,11 +732,49 @@
                 />
                 <!-- Christmas season only (Dec 1 - Jan 6): on a row of its own so it is
                      noticed, and gone by itself afterwards. Cycles On -> Calm -> Off. -->
+                <!-- Your own house skin: your house, wearing it. Tap to pick another (the strip is drawn last in
+                     the scene, so it sits over everything). First on the row, so it never moves. -->
+                <g
+                    v-if="canPickHouseLook"
+                    :class="['button', 'enabled', 'house-look-button', { open: housePickerOpen }]"
+                    data-board-control="house-look"
+                    role="button"
+                    :aria-label="myHouseLookLabel"
+                    :aria-expanded="housePickerOpen ? 'true' : 'false'"
+                    tabindex="0"
+                    transform="translate(15, 133)"
+                    @click.stop="housePickerOpen = !housePickerOpen"
+                    @keydown.enter.prevent="housePickerOpen = !housePickerOpen"
+                    @keydown.space.prevent="housePickerOpen = !housePickerOpen"
+                >
+                    <rect
+                        class="house-look-background board-control-border"
+                        width="65"
+                        height="32"
+                        rx="4"
+                        stroke="black"
+                    />
+                    <House
+                        pieceId="house-look"
+                        :targetState="{ x: 12, y: 3 }"
+                        :owner="player"
+                        :color="playerColors[player]"
+                        :scale="0.057"
+                        :label="myHouseLookLabel"
+                    />
+                    <path
+                        :d="housePickerOpen ? 'M44 19l6-6 6 6' : 'M44 13l6 6 6-6'"
+                        fill="none"
+                        stroke="black"
+                        stroke-width="1.7"
+                        pointer-events="none"
+                    />
+                </g>
                 <!-- Others' house skins: only when someone else at the table wears one. Left of the snowflake,
                      so it stays put when the snowflake leaves in January. Cycles On -> Calm -> Off. -->
                 <BoardOption
                     v-if="othersWearSkins"
-                    transform="translate(15, 133)"
+                    :transform="`translate(${othersSkinsX}, 133)`"
                     :width="30"
                     :height="32"
                     control="skins"
@@ -743,7 +785,7 @@
                 />
                 <BoardOption
                     v-if="holidaySeason"
-                    :transform="`translate(${othersWearSkins ? 50 : 15}, 133)`"
+                    :transform="`translate(${holidayX}, 133)`"
                     :width="30"
                     :height="32"
                     control="holiday"
@@ -794,6 +836,59 @@
                         @discardResource="discardResource($event)"
                     />
                 </template>
+            </g>
+
+            <!-- Your house skin picker: your house in every look (two rows of four, within the buttons' width), just
+                 under its button. Last in the scene so nothing paints over it; a tap anywhere else closes it. -->
+            <g
+                v-if="housePickerOpen && canPickHouseLook"
+                class="house-look-picker"
+                :transform="slotT('buttons') || `translate(${G.map.buttonsPosition[0]}, ${G.map.buttonsPosition[1]})`"
+                @keydown.esc="housePickerOpen = false"
+            >
+                <rect
+                    x="-20000"
+                    y="-20000"
+                    width="40000"
+                    height="40000"
+                    fill="transparent"
+                    @click.stop="housePickerOpen = false"
+                />
+                <g transform="translate(15, 169)" role="listbox" aria-label="Your house skin">
+                    <rect
+                        class="house-look-panel"
+                        width="168"
+                        :height="12 + Math.ceil(houseLookChoices.length / 4) * 42 - 4"
+                        rx="6"
+                    />
+                    <g
+                        v-for="(choice, i) in houseLookChoices"
+                        :key="choice.effect"
+                        :class="['house-look-choice', { current: choice.current, locked: !choice.allowed }]"
+                        :data-house-look="choice.effect"
+                        :transform="`translate(${6 + (i % 4) * 40}, ${6 + Math.floor(i / 4) * 42})`"
+                        role="option"
+                        :aria-selected="choice.current ? 'true' : 'false'"
+                        :aria-disabled="choice.allowed ? undefined : 'true'"
+                        :aria-label="houseLookChoiceLabel(choice)"
+                        tabindex="0"
+                        @click.stop="pickHouseLook(choice)"
+                        @keydown.enter.prevent="pickHouseLook(choice)"
+                        @keydown.space.prevent="pickHouseLook(choice)"
+                    >
+                        <rect class="house-look-cell" width="36" height="38" rx="5" />
+                        <House
+                            :pieceId="'house-look-' + choice.effect"
+                            :targetState="{ x: 6, y: 6 }"
+                            :owner="player"
+                            :color="playerColors[player]"
+                            :scale="0.052"
+                            :effect="choice.effect"
+                            :label="houseLookChoiceLabel(choice)"
+                        />
+                        <text v-if="choice.supporterOnly" class="house-look-heart" x="33" y="11">♥</text>
+                    </g>
+                </g>
             </g>
         </svg>
 
@@ -1251,7 +1346,14 @@ import {
 import { City, maps, mapsRecharged } from 'powergrid-engine/src/maps';
 import { formatDuration } from '../util/time';
 import { HolidayDecorations, inHolidaySeason, nextHolidaySetting } from '../util/holiday';
-import { nextOthersHouseEffects, OthersHouseEffects, othersWearSkins } from '../util/house-effects';
+import {
+    HOUSE_EFFECT_NAMES,
+    HouseLookChoice,
+    houseLookChoices,
+    nextOthersHouseEffects,
+    OthersHouseEffects,
+    othersWearSkins,
+} from '../util/house-effects';
 import { playerOrderForDisplay } from '../util/player-order';
 import { freePlantMoves, canAutoFinishPowering, poweredCities } from '../util/powering';
 import { bidRevision, canReopenPowering } from 'powergrid-engine/src/choice-revisions';
@@ -1318,6 +1420,12 @@ const STACK_SLOT_MAX_WIDTH: Record<string, number> = {
     // The box market is one tall stack of full-width buttons; run edge to edge it
     // reads as though it had been cropped rather than laid out.
     resources: 0.94,
+};
+
+// Where a map's house-price key goes, by map name, overriding the position a game saved in
+// G.map (see the houseLegend getter). Hawaii: the open sea east of Oahu and north of Maui.
+const HOUSE_LEGEND_POSITION: Record<string, [number, number]> = {
+    HawaiiCustom: [790, 100],
 };
 
 const slotRef = (name: string) => `slot${name[0].toUpperCase()}${name.slice(1)}`;
@@ -1570,6 +1678,27 @@ export default class Game extends Vue {
     };
 
     paused = false;
+    /** The house skin picker (under your house button on the board options' second row). */
+    housePickerOpen = false;
+    private stopHousePickerWatch: (() => void) | null = null;
+
+    /**
+     * While the picker is open, a press anywhere outside it closes it, the chat and journal too (inside the board, the
+     * picker's own backdrop catches the tap, so it closes without also building or bidding).
+     */
+    @Watch('housePickerOpen')
+    onHousePickerOpen(open: boolean) {
+        this.stopHousePickerWatch?.();
+        this.stopHousePickerWatch = null;
+        if (!open) return;
+        const onDown = (event: Event) => {
+            const target = event.target as Element | null;
+            if (target?.closest?.('.house-look-picker, [data-board-control="house-look"]')) return;
+            this.housePickerOpen = false;
+        };
+        document.addEventListener('pointerdown', onDown, true);
+        this.stopHousePickerWatch = () => document.removeEventListener('pointerdown', onDown, true);
+    }
 
     // Set once the platform has served a finished game, and never cleared.
     // Reactive on purpose: `_futureState` is not, and the money gate has to
@@ -3256,6 +3385,50 @@ export default class Game extends Vue {
         return othersWearSkins(this.preferences, this.G?.players.length ?? 0, this.player);
     }
 
+    /** Your own skin, chosen from the board: a seated player whose seat the platform describes (pro, skins). */
+    get canPickHouseLook(): boolean {
+        const seat = this.player;
+        return seat !== undefined && !!this.G?.players[seat] && !!this.preferences.bgs?.players?.[seat];
+    }
+
+    get houseLookChoices(): HouseLookChoice[] {
+        return this.canPickHouseLook ? houseLookChoices(this.preferences, this.player!) : [];
+    }
+
+    get myHouseLookLabel(): string {
+        const current = this.houseLookChoices.find((choice) => choice.current)?.effect ?? 'plain';
+        return `Your house skin: ${HOUSE_EFFECT_NAMES[current]}. Tap to change it`;
+    }
+
+    houseLookChoiceLabel(choice: HouseLookChoice): string {
+        const name = HOUSE_EFFECT_NAMES[choice.effect];
+        if (choice.current) return `${name} (wearing it)`;
+        return choice.allowed ? name : `${name}: for supporters`;
+    }
+
+    /** The row under the board options: your house first, then others' skins, then the Christmas snowflake. */
+    get othersSkinsX(): number {
+        return this.canPickHouseLook ? 85 : 15;
+    }
+
+    get holidayX(): number {
+        return this.othersSkinsX + (this.othersWearSkins ? 35 : 0);
+    }
+
+    /**
+     * Wear another skin. The platform saves it as this player's shared preference and sends it to everyone at the
+     * table (a supporter skin comes back plain for a non-supporter, so the picker only offers what it will keep).
+     * Shown here at once rather than after the round trip.
+     */
+    pickHouseLook(choice: HouseLookChoice) {
+        if (!choice.allowed) return;
+        this.housePickerOpen = false;
+        if (choice.current) return;
+        const seat = this.preferences.bgs!.players![this.player!];
+        this.$set(seat, 'sharedPreferences', { ...(seat.sharedPreferences ?? {}), houseEffect: choice.effect });
+        this.emitter.emit('update:preference', { name: 'houseEffect', value: choice.effect });
+    }
+
     get othersSkinsSetting(): OthersHouseEffects {
         return this.preferences.othersHouseEffects ?? 'on';
     }
@@ -3766,6 +3939,20 @@ export default class Game extends Vue {
     } | null = null;
     private suppressMapClick = false;
 
+    /**
+     * The map's house-price key (HawaiiCustom), placed where the viewer wants it. A saved game
+     * keeps the engine's position inside G.map, so a later move has to be made here to reach
+     * games already running. Hawaii's key used to sit in the top-right corner, right under the
+     * zoom buttons: those are sized in screen pixels, so on a phone they covered its prices.
+     * It now sits in the open sea east of Oahu, clear of the buttons down to a 360px screen.
+     */
+    get houseLegend() {
+        const map = this.G?.map;
+        const legend = map?.houseLegend;
+        const position = legend && HOUSE_LEGEND_POSITION[map!.name];
+        return position ? { ...legend, position } : legend;
+    }
+
     get mapZoomed() {
         return isZoomed(this.mapZoom);
     }
@@ -4123,6 +4310,7 @@ export default class Game extends Vue {
     }
 
     beforeDestroy() {
+        this.stopHousePickerWatch?.();
         this.emitter.removeListener('analysisMoneyResult', this.onAnalysisMoneyResult);
         if (this.pendingPlanTimer) clearTimeout(this.pendingPlanTimer);
         if (this.undoRequestTimer) clearTimeout(this.undoRequestTimer);
@@ -4596,6 +4784,54 @@ text {
 </style>
 
 <style>
+/* Your house skin button and its picker (the same look as the board options beside them). */
+.house-look-button {
+    cursor: pointer;
+}
+.house-look-button .house-look-background {
+    fill: gainsboro;
+}
+.house-look-button:hover .house-look-background,
+.house-look-button.open .house-look-background {
+    fill: silver;
+}
+.house-look-button:focus,
+.house-look-choice:focus {
+    outline: none;
+}
+.house-look-panel {
+    fill: #f4f1e8;
+    stroke: #333;
+    stroke-width: 1.5;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+}
+.house-look-choice {
+    cursor: pointer;
+}
+.house-look-cell {
+    fill: white;
+    stroke: #bbb;
+    stroke-width: 1;
+}
+.house-look-choice:hover .house-look-cell,
+.house-look-choice:focus-visible .house-look-cell {
+    fill: #e8eef1;
+    stroke: #555;
+}
+.house-look-choice.current .house-look-cell {
+    stroke: #1d6fb8;
+    stroke-width: 2.5;
+}
+.house-look-choice.locked {
+    cursor: default;
+    opacity: 0.4;
+}
+.house-look-heart {
+    font: bold 10px sans-serif;
+    fill: #d6336c;
+    text-anchor: end;
+    pointer-events: none;
+}
 .journal-and-chat {
     width: 100%;
     display: grid;

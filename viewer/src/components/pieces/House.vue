@@ -138,7 +138,9 @@ import { BULBS, holidayLook, ROOFLINE_POINTS } from '../../util/holiday';
 import {
     FULL_STARS,
     GENTLE_STARS,
+    HouseEffect,
     houseEffectLook,
+    prefersReducedMotion,
     TEXTURED,
     TexturedEffect,
     texturePatternId,
@@ -171,6 +173,14 @@ export default class House extends Mixins(Piece) {
     @Prop()
     ownerName?: string;
 
+    /** A skin to wear regardless of anyone's choice: the skin picker's previews. */
+    @Prop()
+    effect?: HouseEffect;
+
+    /** Replaces the house's own tooltip (the skin picker names each look). */
+    @Prop()
+    label?: string;
+
     readonly bulbs = BULBS;
     readonly rooflinePoints = ROOFLINE_POINTS;
     readonly gentleStars = GENTLE_STARS;
@@ -182,6 +192,8 @@ export default class House extends Mixins(Piece) {
     ];
 
     get skin() {
+        if (this.effect)
+            return this.effect === 'plain' ? undefined : { effect: this.effect, moving: !prefersReducedMotion() };
         return houseEffectLook(this.preferences, this.owner, this.player);
     }
 
@@ -206,6 +218,7 @@ export default class House extends Mixins(Piece) {
     }
 
     get houseTitle() {
+        if (this.label) return this.label;
         if (this.owner !== undefined && this.owner === this.player) return 'Your House';
         if (this.ownerName) return `${this.ownerName}'s House`;
         return this.owner === undefined ? 'House' : `Player ${this.owner + 1}'s House`;

@@ -16,7 +16,7 @@ export function nextOthersHouseEffects(current: OthersHouseEffects | undefined):
     return NEXT[current ?? 'on'];
 }
 
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
     return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
@@ -47,6 +47,39 @@ export function houseEffectLook(
     const setting = owner === viewer ? 'on' : preferences?.othersHouseEffects ?? 'on';
     if (setting === 'off') return undefined;
     return { effect, moving: setting === 'on' && !reducedMotion };
+}
+
+// ---- Choosing your own skin, from the board (the house button on the second row of board options) ----
+
+/** Skins open to supporters only. The platform enforces it too (a non-supporter's pick comes back plain). */
+export const SUPPORTER_EFFECTS: HouseEffect[] = ['breathe', 'sparkleFull', 'glitter', 'foil'];
+
+export const HOUSE_EFFECT_NAMES: Record<HouseEffect, string> = {
+    plain: 'Plain',
+    sparkle: 'Sparkle',
+    chrome: 'Chrome',
+    breathe: 'Breathe',
+    sparkleFull: 'Full sparkle',
+    glitter: 'Glitter',
+    foil: 'Foil',
+};
+
+export interface HouseLookChoice {
+    effect: HouseEffect;
+    current: boolean;
+    /** False for a supporter skin when this seat is not a supporter. */
+    allowed: boolean;
+    supporterOnly: boolean;
+}
+
+/** The skins a seat can pick from, in order, marking the one it wears and the ones it may not. */
+export function houseLookChoices(preferences: Preferences | undefined, seat: number): HouseLookChoice[] {
+    const current = chosenHouseEffect(preferences, seat) ?? 'plain';
+    const supporter = !!preferences?.bgs?.players?.[seat]?.pro;
+    return HOUSE_EFFECTS.map((effect) => {
+        const supporterOnly = SUPPORTER_EFFECTS.includes(effect);
+        return { effect, current: effect === current, allowed: supporter || !supporterOnly, supporterOnly };
+    });
 }
 
 /** Whether anyone at this table other than the viewer wears a skin (the board button only shows then). */
@@ -217,17 +250,25 @@ export function texturePatternId(effect: TexturedEffect, moving: boolean, color 
     return `pg-skin-${effect}${forColor}${moving ? '' : '-still'}`;
 }
 
-/** The (effect, colour) tiles a table needs: one per seat wearing glitter or foil. */
+/**
+ * The (effect, colour) tiles a table needs: one per seat wearing glitter or foil, plus both for `previewColor` (the
+ * viewer's own colour while their skin picker is open, so its glitter and foil houses have something to show).
+ */
 export function bakedTilesNeeded(
     preferences: Preferences | undefined,
-    colors: string[]
+    colors: string[],
+    previewColor?: string
 ): { effect: BakedEffect; color: string }[] {
     const needed = new Map<string, { effect: BakedEffect; color: string }>();
+    const add = (effect: BakedEffect, color: string) => needed.set(effect + colorKey(color), { effect, color });
     colors.forEach((color, seat) => {
         const effect = chosenHouseEffect(preferences, seat);
-        if ((effect === 'glitter' || effect === 'foil') && color)
-            needed.set(effect + colorKey(color), { effect, color });
+        if ((effect === 'glitter' || effect === 'foil') && color) add(effect, color);
     });
+    if (previewColor) {
+        add('glitter', previewColor);
+        add('foil', previewColor);
+    }
     return [...needed.values()];
 }
 

@@ -67,6 +67,8 @@ const cache = new Map<string, string | undefined>();
 export default class HouseSkinDefs extends Vue {
     @Prop() readonly preferences?: Preferences;
     @Prop({ default: () => [] }) readonly colors!: string[];
+    /** The viewer's own colour while their skin picker is open: its glitter and foil previews need tiles too. */
+    @Prop() readonly previewColor?: string;
 
     readonly tile = TILE;
     readonly chromeStops = [
@@ -135,7 +137,7 @@ export default class HouseSkinDefs extends Vue {
 
     /** Two patterns (moving + still) per (effect, colour) in use at this table. */
     get baked(): { id: string; url: string; effect: string; moving: boolean }[] {
-        return bakedTilesNeeded(this.preferences, this.colors).flatMap(({ effect, color }) => {
+        return bakedTilesNeeded(this.preferences, this.colors, this.previewColor).flatMap(({ effect, color }) => {
             const key = effect + ':' + color;
             if (!cache.has(key)) cache.set(key, bakedTileDataUrl(effect, color));
             const url = cache.get(key);

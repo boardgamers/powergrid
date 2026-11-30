@@ -1423,9 +1423,10 @@ const STACK_SLOT_MAX_WIDTH: Record<string, number> = {
 };
 
 // Where a map's house-price key goes, by map name, overriding the position a game saved in
-// G.map (see the houseLegend getter). Hawaii: the open sea east of Oahu and north of Maui.
+// G.map (see the houseLegend getter). Hawaii: the open sea in the bottom-left corner, under the ferry. Not the
+// top-right: the zoom buttons sit at the top-right of the map's box, and that box shrinks with the regions in play.
 const HOUSE_LEGEND_POSITION: Record<string, [number, number]> = {
-    HawaiiCustom: [790, 100],
+    HawaiiCustom: [80, 880],
 };
 
 const slotRef = (name: string) => `slot${name[0].toUpperCase()}${name.slice(1)}`;
@@ -3944,7 +3945,7 @@ export default class Game extends Vue {
      * keeps the engine's position inside G.map, so a later move has to be made here to reach
      * games already running. Hawaii's key used to sit in the top-right corner, right under the
      * zoom buttons: those are sized in screen pixels, so on a phone they covered its prices.
-     * It now sits in the open sea east of Oahu, clear of the buttons down to a 360px screen.
+     * It now sits in the bottom-left sea, which no choice of regions puts under the buttons.
      */
     get houseLegend() {
         const map = this.G?.map;

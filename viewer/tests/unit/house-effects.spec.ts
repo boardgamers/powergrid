@@ -8,8 +8,11 @@ import {
     glitterDots,
     glitterDrift,
     houseEffectLook,
+    houseLookChoices,
+    HOUSE_EFFECTS,
     nextOthersHouseEffects,
     othersWearSkins,
+    SUPPORTER_EFFECTS,
     texturePatternId,
     TILE,
 } from '../../src/util/house-effects';
@@ -96,6 +99,29 @@ describe('House skins', () => {
             { effect: 'glitter', color: 'brown' },
         ]);
         expect(bakedTilesNeeded(undefined, ['red'])).to.deep.equal([]);
+    });
+
+    it("bakes glitter and foil in the viewer's colour while their picker is open, without doubling a worn one", () => {
+        const p = prefs(['foil', undefined]);
+        expect(bakedTilesNeeded(p, ['red', 'blue'], 'red')).to.deep.equal([
+            { effect: 'foil', color: 'red' },
+            { effect: 'glitter', color: 'red' },
+        ]);
+    });
+
+    it('the picker offers every skin, marks the one worn, and locks supporter skins for everyone else', () => {
+        const p = prefs(['glitter', 'neon-unicorn']);
+        p.bgs!.players![0].pro = true;
+        const supporter = houseLookChoices(p, 0);
+        expect(supporter.map((c) => c.effect)).to.deep.equal(HOUSE_EFFECTS);
+        expect(supporter.filter((c) => c.current).map((c) => c.effect)).to.deep.equal(['glitter']);
+        expect(supporter.every((c) => c.allowed)).to.equal(true);
+
+        // Not a supporter, and wearing something unknown: plain is the one worn; the supporter skins are locked.
+        const other = houseLookChoices(p, 1);
+        expect(other.filter((c) => c.current).map((c) => c.effect)).to.deep.equal(['plain']);
+        expect(other.filter((c) => !c.allowed).map((c) => c.effect)).to.deep.equal(SUPPORTER_EFFECTS);
+        expect(other.filter((c) => c.allowed).map((c) => c.effect)).to.deep.equal(['plain', 'sparkle', 'chrome']);
     });
 
     it('the textures drift on a loop that closes without a jump', () => {

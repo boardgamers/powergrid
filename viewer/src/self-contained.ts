@@ -44,6 +44,23 @@ function launchSelfContained(selector = '#app') {
             },
         });
     }
+    // Sandbox stand-in for the platform: a skin picked on the board is saved and sent back to "every viewer", as BGS
+    // does for a shared preference (supporter skins need `pro`, which every sandbox seat has).
+    const sandboxSkins = skins ? skins.split(',') : [];
+    emitter.on('update:preference', ({ name, value }: { name: string; value: unknown }) => {
+        if (name !== 'houseEffect' || typeof value !== 'string') return;
+        sandboxSkins[playerIndex] = value;
+        emitter.emit('preferences', {
+            locale: 'en',
+            bgs: {
+                players: gameState.players.map((_, seat) => ({
+                    pro: true,
+                    sharedPreferences: { houseEffect: sandboxSkins[seat] || 'plain' },
+                })),
+                playerColors: [],
+            },
+        });
+    });
     const holiday = params.get('holiday');
     if (holiday === 'on' || holiday === 'calm' || holiday === 'off') {
         emitter.emit('preferences', { locale: 'en', holidayDecorations: holiday });

@@ -1,6 +1,18 @@
 import { expect } from 'chai';
 import type { Preferences } from '../../src/types/ui-data';
-import { GLITTER, houseEffectLook, nextOthersHouseEffects, othersWearSkins } from '../../src/util/house-effects';
+import {
+    bakedTilesNeeded,
+    chromeSweep,
+    foilDots,
+    foilDrift,
+    glitterDots,
+    glitterDrift,
+    houseEffectLook,
+    nextOthersHouseEffects,
+    othersWearSkins,
+    texturePatternId,
+    TILE,
+} from '../../src/util/house-effects';
 
 const prefs = (skins: (string | undefined)[], others?: 'on' | 'calm' | 'off'): Preferences => ({
     sound: false,
@@ -54,11 +66,46 @@ describe('House skins', () => {
         ]).to.deep.equal(['calm', 'off', 'on']);
     });
 
-    it('glitter is a fixed scatter inside the house', () => {
-        expect(GLITTER.length).to.equal(42);
-        for (const f of GLITTER) {
-            expect(f.x).to.be.within(0, 400);
-            expect(f.y).to.be.within(0, 460);
+    it('glitter and foil are fixed tiles of rainbow dots, the same on every load', () => {
+        for (const [dots, count] of [
+            [glitterDots(), 5200],
+            [foilDots(), 2500],
+        ] as const) {
+            expect(dots.length).to.equal(count);
+            for (const d of dots) {
+                expect(d.x).to.be.within(0, TILE);
+                expect(d.y).to.be.within(0, TILE);
+                expect(d.color).to.match(/^hsl\(/);
+            }
         }
+        expect(glitterDots()).to.deep.equal(glitterDots());
+    });
+
+    it('a calm or reduced-motion watcher gets the still copy of a texture', () => {
+        expect(texturePatternId('foil', true, '#A52A2A')).to.equal('pg-skin-foil-a52a2a');
+        expect(texturePatternId('foil', false, '#A52A2A')).to.equal('pg-skin-foil-a52a2a-still');
+        expect(texturePatternId('glitter', false, 'brown')).to.equal('pg-skin-glitter-brown-still');
+        expect(texturePatternId('chrome', true, 'brown')).to.equal('pg-skin-chrome');
+        expect(texturePatternId('chrome', false, 'brown')).to.equal('pg-skin-chrome-still');
+    });
+
+    it('bakes a glitter or foil tile only for the colours that wear one, once each', () => {
+        const p = prefs(['foil', 'glitter', 'chrome', undefined, 'foil']);
+        expect(bakedTilesNeeded(p, ['red', 'brown', 'yellow', 'white', 'red'])).to.deep.equal([
+            { effect: 'foil', color: 'red' },
+            { effect: 'glitter', color: 'brown' },
+        ]);
+        expect(bakedTilesNeeded(undefined, ['red'])).to.deep.equal([]);
+    });
+
+    it('the textures drift on a loop that closes without a jump', () => {
+        expect(glitterDrift(0)).to.deep.equal([0, 0]);
+        expect(glitterDrift(8)).to.deep.equal([150, 100]);
+        expect(glitterDrift(16)).to.deep.equal([0, 0]);
+        expect(foilDrift(4.5)).to.deep.equal([0, 150]);
+        expect(foilDrift(9)).to.deep.equal([0, 0]); // one whole tile = the start again
+        expect(chromeSweep(0)).to.equal(-260);
+        expect(chromeSweep(2.475)).to.be.closeTo(460, 1e-9);
+        expect(chromeSweep(4)).to.equal(460);
     });
 });

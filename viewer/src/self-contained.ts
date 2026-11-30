@@ -113,6 +113,23 @@ function launchSelfContained(selector = '#app') {
         }
     }
 
+    // Dev: ?autoplay=cities lets every seat play by bot until each holds a few cities, so houses (and their
+    // skins) can be seen on the board itself and not only on the city track.
+    if (params.get('autoplay') === 'cities') {
+        for (let n = 0; n < 20000 && !engineEnded(gameState); n++) {
+            if (gameState.players.every((p) => p.cities.length >= 4)) break;
+            const idx = gameState.players.findIndex((p) => p.availableMoves);
+            if (idx < 0) break;
+            try {
+                gameState = engineMoveAI(gameState, idx);
+            } catch (e) {
+                // A bot can trip an engine assertion; keep the board as far as it got.
+                console.warn('autoplay stopped:', e);
+                break;
+            }
+        }
+    }
+
     // Mimic BGS's "Undo my move" in a game against bots: every committed move of the
     // human records the state before it, and undo goes back to the latest of these,
     // dropping the bots' replies.

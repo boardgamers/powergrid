@@ -33,6 +33,7 @@
             @touchcancel="onSceneTouchEnd"
         >
             <rect class="board-surface" width="100%" height="100%" x="0" y="0" :fill="boardSurface" />
+            <HouseSkinDefs :preferences="preferences" :colors="playerColors" />
             <defs>
                 <clipPath :id="geographyClipId" clipPathUnits="userSpaceOnUse">
                     <rect x="0" y="0" :width="sceneViewBox.split(' ')[2]" :height="sceneViewBox.split(' ')[3]" />
@@ -1197,6 +1198,7 @@ import {
 import { UIData, Preferences } from '../types/ui-data';
 import { Card, House, Coal, Oil, Garbage, Uranium } from './pieces';
 import { Button, PassButton, UndoButton, BoardOption } from './buttons';
+import HouseSkinDefs from './pieces/HouseSkinDefs.vue';
 import PlayerBoard from './PlayerBoard.vue';
 import Calculator from './Calculator.vue';
 import PowerPlantMarket from './boards/PowerPlantMarket.vue';
@@ -1368,6 +1370,7 @@ let nextGeographyClipId = 0;
         PassButton,
         UndoButton,
         BoardOption,
+        HouseSkinDefs,
         Button,
         Calculator,
         RoundPlanner,

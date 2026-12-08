@@ -116,7 +116,9 @@ try {
                 );
                 if (name === 'colour pick') {
                     assert.equal(
-                        await page.evaluate(() => document.querySelector('.bgs-game-chat strong').style.backgroundColor),
+                        await page.evaluate(
+                            () => document.querySelector('.bgs-game-chat strong').style.backgroundColor
+                        ),
                         'rgb(18, 52, 86)',
                         `${width}: the redraw still recolours the author`
                     );
@@ -129,7 +131,10 @@ try {
         await page.setViewportSize({ width, height: 640 });
         await page.waitForTimeout(250);
         const box = await input.boundingBox();
-        assert.ok(box.y + box.height <= 640 && box.y >= 0, `${width}: a resize while typing keeps the composer visible`);
+        assert.ok(
+            box.y + box.height <= 640 && box.y >= 0,
+            `${width}: a resize while typing keeps the composer visible`
+        );
         assert.deepEqual(errors, [], 'no browser errors');
         await page.close();
     }

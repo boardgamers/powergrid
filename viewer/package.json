@@ -16,7 +16,7 @@
 		"test:unit": "vue-cli-service test:unit",
 		"package": "vue-cli-service build --target lib --name powergrid-viewer src/wrapper.ts && node ../scripts/check-bundle-size.mjs",
 		"prepublishOnly": "npm run package",
-		"test:browser": "node scripts/protocol-smoke.mjs",
+		"test:browser": "node scripts/protocol-smoke.mjs && node scripts/chat-focus-smoke.mjs",
 		"test:layout": "node scripts/stable-layout-smoke.mjs",
 		"test:tutorial": "node --test tests/tutorial/lessons.cjs",
 		"test:tutorial:browser": "node scripts/tutorial-smoke.mjs",

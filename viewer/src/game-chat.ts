@@ -144,6 +144,17 @@ export function mountGameChat(emitter: ViewerEmitter<any, any>, host: Element): 
         if (child.tagName !== 'SUMMARY') body.append(child);
     }
     panel.append(body);
+    // A game update must never move the page. The chat library's refresh() also scrolls the page to the composer
+    // whenever the chat box has focus, so a player who had chatted and scrolled back up to the map was pulled down to
+    // the chat each time anyone moved. Redraw as before (author colours, expired edit pencils), then put the page back
+    // where it was: instantly, which also cancels a smooth scroll the library may have started.
+    function refreshAuthors() {
+        const typing = panel.contains(document.activeElement);
+        const left = window.scrollX,
+            top = window.scrollY;
+        view.refresh();
+        if (typing) window.scrollTo({ left, top, behavior: 'instant' });
+    }
     function renderAuthor(message: ChatMessage): Node {
         const author = document.createElement('strong');
         author.textContent = message.author || 'Game';
@@ -174,7 +185,7 @@ export function mountGameChat(emitter: ViewerEmitter<any, any>, host: Element): 
         detach,
         emitter.on('preferences', (preferences) => {
             colorPreferences = preferences;
-            view.refresh();
+            refreshAuthors();
             chatNotifications = preferences.chatNotifications !== false;
             analysis = preferences.analysis === true;
             slot.hidden = analysis;
@@ -185,17 +196,17 @@ export function mountGameChat(emitter: ViewerEmitter<any, any>, host: Element): 
         chat.subscribe(updateShortcut),
         emitter.on('state', (state) => {
             players = (state?.players || []).map((player: any, index: number) => ({ ...player, id: index }));
-            view.refresh();
+            refreshAuthors();
         }),
         emitter.on('gamelog', ({ data }: any) => {
             if (data?.state) {
                 players = (data.state.players || []).map((player: any, index: number) => ({ ...player, id: index }));
-                view.refresh();
+                refreshAuthors();
             }
         }),
         emitter.on('player', (player) => {
             localPlayer = player?.index;
-            view.refresh();
+            refreshAuthors();
         }),
     ];
     chatTab.onclick = () => {

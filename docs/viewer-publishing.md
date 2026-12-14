@@ -1,5 +1,26 @@
 # Publishing the viewer
 
+## Multiplayer handoff undo (engine 2.0.40 / viewer 2.3.42)
+
+The engine exports `canUndoMove` for conservative, exactly replayable async handoffs.
+The viewer accepts both parent-window `undo:available` and `undo:state` messages,
+preserves their expiry through boolean protocol callbacks, and displays a live countdown.
+Untimed solo undo remains supported.
+
+Publish the engine tarball and the complete split viewer bundle to `powergrid/13`.
+Wait for the engine installer to derive `meta.multiplayerUndo: true` in public gameinfo;
+do not manually set this capability. Gameinfo exposes the engine package version but
+has no viewer semver field: verify the viewer using its immutable bundle URL and
+asset hashes, and record its package version in the release receipt.
+
+Run the engine build and Mocha suite, viewer unit tests and package build, and
+`pnpm --filter powergrid-viewer test:browser` before activation. The browser suite
+includes `viewer/scripts/undo-smoke.mjs`; set `POWERGRID_UNDO_SCREENSHOT` to capture
+its desktop countdown. On Linux use `NODE_OPTIONS=--openssl-legacy-provider` for
+Vue CLI checks, not the legacy Windows `set` syntax.
+
+## Viewer bundle upload
+
 Upload `powergrid-viewer.umd.min.js`, `powergrid-viewer.css`, all `powergrid-viewer.umd.min.geography-*.js`, and all `powergrid-viewer.umd.min.locale-*.js` files from `viewer/dist`. The other UMD/CommonJS variants are not needed.
 
 All files in a release must share one BGS `bundle` directory, with their relative paths preserved. Upload everything before saving the new entry URL. A main-JS-only upload will break language or asset loading. Keep engines and test data out of the viewer upload.

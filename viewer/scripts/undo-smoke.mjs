@@ -131,7 +131,7 @@ export async function checkUndoMove(page) {
     await emit('undo:available', true);
     assert.equal(await control.locator('.undo-countdown').count(), 0, 'untimed solo games have no countdown');
     await page.evaluate(() =>
-        window.postMessage({ type: 'undo:available', available: true, expiresAt: Date.now() + 3600 }, '*')
+        window.postMessage({ type: 'undo:state', available: true, expiresAt: Date.now() + 3600 }, '*')
     );
     await control.locator('.undo-countdown').waitFor();
     const badge = control.locator('.undo-countdown text');

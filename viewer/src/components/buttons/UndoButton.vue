@@ -4,6 +4,7 @@
         :data-board-control="control"
         role="button"
         :aria-label="text"
+        :aria-describedby="countdown !== null ? countdownDescriptionId : undefined"
         :tabindex="enabled ? 0 : -1"
         :aria-disabled="!enabled"
         @click="enabled && $emit('click')"
@@ -39,21 +40,32 @@
             stroke-linecap="round"
             aria-hidden="true"
         />
+        <g v-if="countdown !== null" class="undo-countdown" aria-hidden="true">
+            <rect :x="width - 39" y="2" width="36" height="15" rx="3" fill="#287448" />
+            <text :x="width - 21" y="13" text-anchor="middle" fill="white" font-size="11" font-weight="bold">
+                {{ countdown }}s
+            </text>
+        </g>
         <title>{{ text }}</title>
+        <desc v-if="countdown !== null" :id="countdownDescriptionId">{{ countdown }} seconds remaining</desc>
     </g>
 </template>
 <script lang="ts">
 import { Vue, Component, Prop } from 'vue-property-decorator';
 import ActionLabel from './ActionLabel.vue';
 
+let nextCountdownDescriptionId = 0;
+
 @Component({ components: { ActionLabel } })
 export default class UndoButton extends Vue {
+    readonly countdownDescriptionId = `powergrid-undo-countdown-${++nextCountdownDescriptionId}`;
     @Prop({ default: 'Undo last move' }) text!: string;
     @Prop() enabled!: boolean;
     @Prop() highlightButton!: boolean;
     @Prop({ default: 'undo' }) control!: string;
     @Prop({ default: 'undo' }) icon!: 'undo' | 'cancel';
     @Prop({ default: false }) showText!: boolean;
+    @Prop({ default: null }) countdown!: number | null;
     @Prop({ default: 80 }) width!: number;
     @Prop({ default: 26 }) height!: number;
 }

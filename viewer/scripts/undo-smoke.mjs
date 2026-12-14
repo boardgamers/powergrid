@@ -116,5 +116,52 @@ export async function checkUndoMove(page) {
     await control.waitFor({ state: 'detached' });
     assert.equal(await localUndo.getAttribute('aria-disabled'), 'true');
     assert.equal(await page.evaluate(() => undoRequests), 1);
-    console.log('powergrid "Undo my move": availability, translation, undo request and rewound state passed');
+
+    // Ignore messages that do not come from the parent, including synthetic source-less events.
+    await page.evaluate(() =>
+        window.dispatchEvent(
+            new MessageEvent('message', {
+                data: { type: 'undo:available', available: true, expiresAt: Date.now() + 5000 },
+            })
+        )
+    );
+    assert.equal(await control.count(), 0, 'untrusted message cannot offer undo');
+
+    // A boolean callback may arrive before the full parent message, or after it.
+    await emit('undo:available', true);
+    assert.equal(await control.locator('.undo-countdown').count(), 0, 'untimed solo games have no countdown');
+    await page.evaluate(() =>
+        window.postMessage({ type: 'undo:available', available: true, expiresAt: Date.now() + 3600 }, '*')
+    );
+    await control.locator('.undo-countdown').waitFor();
+    const badge = control.locator('.undo-countdown text');
+    const first = Number((await badge.textContent()).trim().replace('s', ''));
+    assert.ok(first > 0 && first <= 4, 'shows remaining whole seconds');
+    assert.equal(await control.getAttribute('aria-label'), 'Undo my move', 'translated action label remains intact');
+    const descriptionId = await control.getAttribute('aria-describedby');
+    assert.match(await control.locator(`desc#${descriptionId}`).textContent(), /^[1-4] seconds remaining$/);
+    if (page.viewportSize().width >= 1000 && process.env.POWERGRID_UNDO_SCREENSHOT) {
+        await control.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: process.env.POWERGRID_UNDO_SCREENSHOT });
+    }
+    await page.waitForFunction((previous) => {
+        const badge = document.querySelector('[data-board-control="undo-move"] .undo-countdown text');
+        return badge && Number(badge.textContent.trim().replace('s', '')) < previous;
+    }, first);
+    await control.waitFor({ state: 'detached', timeout: 8000 });
+    assert.equal(await page.evaluate(() => undoRequests), 1, 'expiry never sends undo');
+
+    await emit('undo:available', false);
+    await page.evaluate(() =>
+        window.postMessage({ type: 'undo:available', available: true, expiresAt: Date.now() + 6000 }, '*')
+    );
+    await control.locator('.undo-countdown').waitFor();
+    await emit('undo:available', true);
+    assert.ok(await badge.count(), 'boolean callback after message preserves the deadline');
+    await page.evaluate(() => window.postMessage({ type: 'undo:available', available: true, expiresAt: null }, '*'));
+    await page.waitForFunction(() => !document.querySelector('[data-board-control="undo-move"] .undo-countdown'));
+    assert.equal(await control.count(), 1, 'explicit null makes undo untimed');
+    await emit('undo:available', false);
+    await control.waitFor({ state: 'detached' });
+    console.log('powergrid "Undo my move": solo, timed countdown, expiry, translation and rewound state passed');
 }

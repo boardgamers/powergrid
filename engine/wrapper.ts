@@ -7,6 +7,7 @@ import { alreadyCreditedPowering, canReviseChoice } from './src/choice-revisions
 import * as engine from './src/engine';
 import { playersSortedByScore } from './src/engine';
 import { GameOptions, Phase } from './src/gamestate';
+import { canUndoHandoff, restoreHandoffAutomation } from './src/handoff-undo';
 import type { LogMove } from './src/log';
 import { Move, MoveName } from './src/move';
 import { autoPassResourcesAndBuilding } from './src/phase-auto-pass';
@@ -179,6 +180,11 @@ export function toSave(G: GameState): GameState | undefined {
     return G.newTurn === false ? undefined : G;
 }
 
+/** BGS async handoff undo; local tentative-turn undo is a separate mechanism. */
+export function canUndoMove(before: GameState, after: GameState, player: number): boolean {
+    return canUndoHandoff(before, after, player, replay);
+}
+
 /** Host-facing interactive policy; AI callers import the sampler from src/analysis. */
 export function createAnalysisScenario(data: GameState, options: { player?: number; seed: string }): GameState {
     return sampleAnalysisScenario(data, { ...options, interactive: true });
@@ -283,9 +289,14 @@ export function replay(G: GameState, { to = Infinity }: { to?: number } = {}): G
         G = engine.move(G, move.move, move.player);
     }
 
-    // Queue edits are private operational state, not game moves. Preserve them only
-    // for a full reconstruction; historical replay positions have no future queue.
+    // Truncated replay is also BGS's undo API. At a one-turn handoff boundary,
+    // keep the LIVE private queues (queue edits are not logged), rather than erase
+    // another seat's choices, and reverse the single wrapper increment. The undo
+    // predicate checks exact restoration against the actual pre-move snapshot.
+    // These are not historical queues: createAnalysis explicitly removes them.
+    // Other historical positions have no queue.
     if (to >= oldG.log.length && oldG.automation) G.automation = JSON.parse(JSON.stringify(oldG.automation));
+    else if (to < oldG.log.length) restoreHandoffAutomation(G, oldG);
     if (to >= oldG.log.length) {
         // Reopening is operational state, like a premove queue: the superseded
         // powering actions are gone, so a full replay needs only this bounded state.

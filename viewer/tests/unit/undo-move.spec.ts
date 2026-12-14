@@ -60,6 +60,8 @@ describe('Undo my move', () => {
 
     const offered = () => ({
         undoAvailable: true,
+        undoExpiresAt: null,
+        undoNow: Date.now(),
         G: { players: [{}, {}] },
         player: 0,
         paused: false,
@@ -78,6 +80,8 @@ describe('Undo my move', () => {
     it('is offered only while BGS allows it and the player can act on the live board', () => {
         expect(canUndoMove(offered())).to.equal(true);
         expect(canUndoMove({ ...offered(), undoAvailable: false }), 'hidden by default').to.equal(false);
+        expect(canUndoMove({ ...offered(), undoExpiresAt: Date.now() - 1 }), 'expired').to.equal(false);
+        expect(canUndoMove({ ...offered(), undoExpiresAt: Date.now() + 5000 }), 'timed').to.equal(true);
         expect(canUndoMove({ ...offered(), player: undefined }), 'spectators').to.equal(false);
         expect(canUndoMove({ ...offered(), G: null }), 'no state yet').to.equal(false);
         expect(canUndoMove({ ...offered(), paused: true }), 'replaying').to.equal(false);
@@ -103,6 +107,10 @@ describe('Undo my move', () => {
         clearTimeout(context.undoRequestTimer);
         expect(emitted).to.deep.equal([['undo']]);
         expect(context.undoRequested).to.equal(true);
+        const expired: any = { ...offered(), undoExpiresAt: Date.now() - 1, emitter: context.emitter };
+        expired.canUndoMove = () => true; // stale UI still must not send an expired request
+        options.methods.undoMove.call(expired);
+        expect(emitted).to.deep.equal([['undo']]);
     });
 
     it('drops drafts made on the newer position', () => {
@@ -159,6 +167,12 @@ describe('Undo my move', () => {
         expect(wrapper.attributes('aria-label')).to.equal('Undo my move');
         expect(wrapper.find('title').text()).to.equal('Undo my move');
         expect(wrapper.find('image').exists()).to.equal(true);
+        expect(wrapper.find('.undo-countdown').exists()).to.equal(false);
+        await wrapper.setProps({ countdown: 47 });
+        expect(wrapper.find('.undo-countdown text').text()).to.equal('47s');
+        expect(wrapper.attributes('aria-label')).to.equal('Undo my move');
+        expect(wrapper.attributes('aria-describedby')).to.equal(wrapper.find('desc').attributes('id'));
+        expect(wrapper.find('desc').text()).to.equal('47 seconds remaining');
         await wrapper.trigger('click');
         await wrapper.trigger('keydown.enter');
         expect(wrapper.emitted('click')).to.have.length(2);

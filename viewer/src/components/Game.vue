@@ -636,9 +636,8 @@
                     :action="phaseButtonAction"
                     @click="usePhaseButton"
                 />
-                <!-- BGS's "Undo my move" (games against bots) takes this button's
-                     place once nothing is left to take back locally, so undo stays in
-                     one place and the authored layout needs no new space. -->
+                <!-- Host undo takes this button's place when local undo is empty;
+                     a timed multiplayer offer shows its remaining seconds here. -->
                 <UndoButton
                     v-if="canUndoMove()"
                     key="undo-move"
@@ -650,6 +649,7 @@
                     :height="32"
                     :enabled="true"
                     :highlightButton="true"
+                    :countdown="undoCountdown"
                     @click="undoMove()"
                 />
                 <UndoButton
@@ -1294,6 +1294,7 @@ import { UIData, Preferences } from '../types/ui-data';
 import { Card, House, Coal, Oil, Garbage, Uranium } from './pieces';
 import { Button, PassButton, UndoButton, BoardOption } from './buttons';
 import HouseSkinDefs from './pieces/HouseSkinDefs.vue';
+import { isPlatformUndoActive, nextCountdownTickMs, remainingUndoSeconds } from '../util/platform-undo';
 import PlayerBoard from './PlayerBoard.vue';
 import Calculator from './Calculator.vue';
 import PowerPlantMarket from './boards/PowerPlantMarket.vue';
@@ -1523,6 +1524,9 @@ export default class Game extends Vue {
     /** BGS can take back this player's last saved move (protocol `undo:available`). */
     @Prop({ default: false })
     undoAvailable!: boolean;
+
+    @Prop({ default: null })
+    undoExpiresAt!: number | null;
 
     @Prop({ default: null })
     settings!: Record<string, unknown> | null;
@@ -2403,6 +2407,29 @@ export default class Game extends Vue {
         else this.undo();
     }
 
+    // Clock-driven paint for timed host undo; never infer expiry from a stale render.
+    undoNow = Date.now();
+    private undoCountdownTimer: ReturnType<typeof setTimeout> | undefined;
+
+    @Watch('undoExpiresAt', { immediate: true })
+    @Watch('undoAvailable')
+    updateUndoCountdown() {
+        if (this.undoCountdownTimer) clearTimeout(this.undoCountdownTimer);
+        this.undoCountdownTimer = undefined;
+        this.undoNow = Date.now();
+        if (!this.undoAvailable || this.undoExpiresAt === null) return;
+        const delay = nextCountdownTickMs(this.undoExpiresAt, this.undoNow);
+        if (delay !== null) this.undoCountdownTimer = setTimeout(() => this.updateUndoCountdown(), delay);
+    }
+
+    get undoCountdown(): number | null {
+        const seconds = remainingUndoSeconds(
+            { available: this.undoAvailable, expiresAt: this.undoExpiresAt },
+            this.undoNow
+        );
+        return seconds && seconds > 0 ? seconds : null;
+    }
+
     // An "Undo my move" request is on its way to BGS.
     undoRequested = false;
     private undoRequestTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2413,9 +2440,9 @@ export default class Game extends Vue {
     draftKey = 0;
 
     /**
-     * BGS's "Undo my move", in games against bots: BGS takes back the player's last SAVED
-     * move, with the bots' replies, and sends the earlier state. The turn in progress only
-     * lives in this viewer's buffer and the board's Undo takes it back, so BGS's undo is
+     * BGS's async handoff takes back the player's last SAVED move and sends the
+     * earlier state. Solo games are untimed; multiplayer offers can have a deadline.
+     * The turn in progress only lives in this viewer's buffer and the board's Undo takes it back, so BGS's undo is
      * offered in that button's place once nothing is left to undo locally. Never while
      * replaying, analysing, planning or spectating, nor while a move, premove or undo
      * request is on its way. A method, like the other checks: preferences such as
@@ -2423,7 +2450,7 @@ export default class Game extends Vue {
      */
     canUndoMove(): boolean {
         return (
-            this.undoAvailable &&
+            isPlatformUndoActive({ available: this.undoAvailable, expiresAt: this.undoExpiresAt }, this.undoNow) &&
             !!this.G &&
             this.player != undefined &&
             !!this.G.players[this.player] &&
@@ -2442,7 +2469,7 @@ export default class Game extends Vue {
     }
 
     undoMove() {
-        if (!this.canUndoMove()) return;
+        if (!this.canUndoMove() || !isPlatformUndoActive({ available: this.undoAvailable, expiresAt: this.undoExpiresAt })) return;
         this.undoRequested = true;
         if (this.undoRequestTimer) clearTimeout(this.undoRequestTimer);
         // BGS answers with the earlier state; offer the control again if it never does.
@@ -4315,6 +4342,7 @@ export default class Game extends Vue {
         this.emitter.removeListener('analysisMoneyResult', this.onAnalysisMoneyResult);
         if (this.pendingPlanTimer) clearTimeout(this.pendingPlanTimer);
         if (this.undoRequestTimer) clearTimeout(this.undoRequestTimer);
+        if (this.undoCountdownTimer) clearTimeout(this.undoCountdownTimer);
         if (this.recentLocalUndoTimer) clearTimeout(this.recentLocalUndoTimer);
         window.removeEventListener('resize', this.onViewportResize);
         window.removeEventListener('orientationchange', this.onViewportResize);

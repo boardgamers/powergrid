@@ -10,6 +10,7 @@ import { createBoardThumbnail, installPlayerCards } from './host-presentation';
 import { mountLocalization } from './localization';
 import { installActionSounds } from './sounds';
 import type { Preferences } from './types/ui-data';
+import { EMPTY_PLATFORM_UNDO, listenPlatformUndoMessages, mergePlatformUndo } from './util/platform-undo';
 import { shouldAdoptLogState } from './util/turn-buffer';
 
 let dispose: (() => void) | undefined;
@@ -32,6 +33,7 @@ function launch(selector: string) {
         preferences: Preferences;
         avatars: string[];
         undoAvailable: boolean;
+        undoExpiresAt: number | null;
         settings: Record<string, unknown> | null;
     } = {
         state: null,
@@ -56,6 +58,7 @@ function launch(selector: string) {
         }),
         avatars: [],
         undoAvailable: false,
+        undoExpiresAt: null,
         settings: null,
     };
 
@@ -63,6 +66,14 @@ function launch(selector: string) {
         render: (h) => h(Game, { props: params }, []),
     }).$mount(mountPoint);
 
+    let platformUndo = EMPTY_PLATFORM_UNDO;
+    const updatePlatformUndo = (available: boolean, expiresAt?: number | null) => {
+        platformUndo = mergePlatformUndo(platformUndo, available, expiresAt);
+        params.undoAvailable = platformUndo.available;
+        params.undoExpiresAt = platformUndo.expiresAt;
+        app.$forceUpdate();
+    };
+    const stopUndoMessages = listenPlatformUndoMessages(window, updatePlatformUndo);
     const thumbnail = createBoardThumbnail(app.$el);
     const localization = mountLocalization(target.ownerDocument.body);
     let replaying = false;
@@ -102,10 +113,9 @@ function launch(selector: string) {
             params.avatars = data;
             app.$forceUpdate();
         },
-        // Games against bots: BGS can take back the player's last saved move.
+        // BGS offers solo or timed multiplayer undo through the async handoff.
         onUndoAvailable(available) {
-            params.undoAvailable = available;
-            app.$forceUpdate();
+            updatePlatformUndo(available);
         },
         onTheme({ dark }) {
             target.ownerDocument.documentElement.dataset.powergridTheme = dark ? 'dark' : 'light';
@@ -156,6 +166,7 @@ function launch(selector: string) {
     const removeChat = mountGameChat(item, app.$el);
     app.$once('hook:beforeDestroy', () => {
         localization.destroy();
+        stopUndoMessages();
         removeCards();
         thumbnail.destroy();
         removeChat();

@@ -328,40 +328,40 @@
                 />
             </g>
 
-            <!-- A plain wheel over the map scrolls the page; this says how to zoom instead. -->
+            <!-- A plain wheel over the map scrolls the page; this says how to zoom instead.
+                 A small tag in the top-left, under the house-count track, so it never
+                 sits over the cities someone is looking at (Amy, 2026-12-12). -->
             <g
-                v-if="mapZoomRect && mapZoomPx > 0"
+                v-if="mapZoomRect && mapZoomPx > 0 && wheelHintAt"
                 :class="['map-wheel-hint', { shown: mapWheelHint }]"
-                :transform="`translate(${mapZoomRect.x + mapZoomRect.width / 2}, ${
-                    mapZoomRect.y + mapZoomRect.height / 2
-                }) scale(${1 / mapZoomPx})`"
+                :transform="`translate(${wheelHintAt.x}, ${wheelHintAt.y}) scale(${1 / mapZoomPx})`"
                 pointer-events="none"
                 aria-hidden="true"
             >
-                <rect x="-150" y="-20" width="300" height="40" rx="20" />
-                <text x="0" y="1">Hold {{ zoomModifier }} and scroll to zoom</text>
+                <rect x="0" y="0" :width="wheelHintWidth" height="24" rx="12" />
+                <text ref="wheelHintText" :x="wheelHintWidth / 2" y="13">{{ zoomModifier }} + scroll to zoom</text>
             </g>
 
-            <!-- Map zoom controls, sized in screen pixels so they stay thumb-sized on a phone. -->
+            <!-- Map zoom controls, sized in screen pixels. A row under the power plant
+                 market, off the map, so no choice of map or regions puts them over a city
+                 (China's corner city, 2026-12-12). -->
             <g
-                v-if="mapZoomRect && mapZoomPx > 0"
+                v-if="mapZoomControlsAt && mapZoomPx > 0"
                 data-map-zoom-controls
-                :transform="`translate(${mapZoomRect.x + mapZoomRect.width - 8 / mapZoomPx}, ${
-                    mapZoomRect.y + 8 / mapZoomPx
-                }) scale(${1 / mapZoomPx})`"
+                :transform="`translate(${mapZoomControlsAt.x}, ${mapZoomControlsAt.y}) scale(${1 / mapZoomPx})`"
             >
                 <g
                     v-for="(control, i) in mapZoomControls"
                     :key="control.name"
                     :class="['map-zoom-button', { disabled: !control.enabled }]"
-                    :transform="`translate(-36, ${i * 40})`"
+                    :transform="`translate(${i * (MAP_ZOOM_BUTTON_PX + 4)}, 0)`"
                     role="button"
                     :aria-label="control.label"
                     @click.stop="control.enabled && control.action()"
                 >
                     <title>{{ control.label }}</title>
-                    <rect width="32" height="32" rx="6" />
-                    <text x="16" y="17">{{ control.symbol }}</text>
+                    <rect :width="MAP_ZOOM_BUTTON_PX" :height="MAP_ZOOM_BUTTON_PX" rx="5" />
+                    <text :x="MAP_ZOOM_BUTTON_PX / 2" :y="MAP_ZOOM_BUTTON_PX / 2 + 1">{{ control.symbol }}</text>
                 </g>
             </g>
 
@@ -1369,6 +1369,8 @@ import type { BoardBox } from '../util/board-layout';
 // the same row sit side by side and share one scale. Names map to the `slotX`
 // refs on the wrapper groups in the template; a slot whose group is absent for
 // this map (Australia's mine market, Japan's free jump) is simply skipped.
+/** CSS pixels reserved under the map in the stacked layout for the zoom button row. */
+const MAP_ZOOM_STRIP_PX = 34;
 const STACK_ROWS: string[][] = [
     ['cityCount', 'playerOrder'],
     ['map'],
@@ -3912,6 +3914,8 @@ export default class Game extends Vue {
                 x += bb.width * scale + STACK_GAP;
             }
             y += rowHeight + STACK_GAP;
+            // A strip of its own under the map for the zoom buttons, so they never cover a city.
+            if (row.includes('map')) y += (MAP_ZOOM_STRIP_PX * STACK_WIDTH) / window.innerWidth;
         }
 
         this.stackHeight = Math.round(y + STACK_PAD - STACK_GAP);
@@ -3952,6 +3956,9 @@ export default class Game extends Vue {
     mapZoomRect: Rect | null = null;
     /** CSS pixels per scene unit, so the controls can be sized in pixels. */
     mapZoomPx = 0;
+    /** Top-left of the zoom button row in scene units; see placeMapZoomControls. */
+    mapZoomControlsAt: { x: number; y: number } | null = null;
+    readonly MAP_ZOOM_BUTTON_PX = 26;
     mapClipId = `powergrid-map-zoom-${nextGeographyClipId++}`;
     mapSlotId = `powergrid-map-slot-${nextGeographyClipId++}`;
     private mapDrag: { id: number; lastX: number; lastY: number; startX: number; startY: number; moved: boolean } | null =
@@ -4052,11 +4059,84 @@ export default class Game extends Vue {
             if (!this.mapZoomRect || round(rect) !== round(this.mapZoomRect)) this.mapZoomRect = rect;
             const viewWidth = Number(this.sceneViewBox.split(' ')[2]) || 1;
             this.mapZoomPx = scene.getBoundingClientRect().width / viewWidth;
+            this.placeMapZoomControls();
             // A new layout may shrink the box; keep an existing zoom inside it.
             this.mapZoom = clampZoom(this.mapZoom, this.mapZoomRect);
         } catch {
             // Not rendered yet — the next relayout measures again.
         }
+    }
+
+    /** An element's on-screen box, in scene units; null while it is not rendered. */
+    private sceneRectOf(el: Element | undefined): Rect | null {
+        const box = el?.getBoundingClientRect?.();
+        if (!box || box.width <= 0 || box.height <= 0) return null;
+        const a = this.toScene(box.left, box.top);
+        const b = this.toScene(box.right, box.bottom);
+        if (!a || !b) return null;
+        return { x: a[0], y: a[1], width: b[0] - a[0], height: b[1] - a[1] };
+    }
+
+    /**
+     * Place the zoom button row (top-left, in scene units). Stacked (portrait): in the strip
+     * the layout reserves under the map, right-aligned with it. Desktop: the first spot under
+     * the power plant market that covers no city and no other board piece -- its right end
+     * first, since the map packs to the market's left and on short screens climbs up beside
+     * it (Korea, Paris, India at 1366x768), then its left end (Europe's two future rows put
+     * the turn order under the right end). The map's top-right corner is the last resort.
+     */
+    private placeMapZoomControls() {
+        const px = this.mapZoomPx;
+        const r = this.mapZoomRect;
+        if (!r || !(px > 0)) {
+            this.mapZoomControlsAt = null;
+            return;
+        }
+        const w = (3 * this.MAP_ZOOM_BUTTON_PX + 8) / px;
+        const h = this.MAP_ZOOM_BUTTON_PX / px;
+        if (this.stacked) {
+            this.mapZoomControlsAt = { x: r.x + r.width - w - 4 / px, y: r.y + r.height + 4 / px };
+            return;
+        }
+        const corner = { x: r.x + r.width - w - 8 / px, y: r.y + 8 / px };
+        const m = this.sceneRectOf(this.$refs.slotPowerPlantMarket as Element | undefined);
+        // A small gap under the market: on short screens the turn order sits only ~35px below it.
+        const below = m ? m.y + m.height + 4 / px : 0;
+        const candidates = m
+            ? [
+                  { x: m.x + m.width - w, y: below },
+                  { x: m.x, y: below },
+              ]
+            : [];
+        const blockers = STACK_ROWS.flat()
+            .filter((name) => name !== 'map')
+            .map((name) => this.sceneRectOf(this.$refs[slotRef(name)] as Element | undefined))
+            .filter((b): b is Rect => !!b);
+        const cities = this.citiesInScene();
+        // Edges may touch; only a real overlap blocks a spot.
+        const overlaps = (at: { x: number; y: number }, b: Rect) =>
+            b.x < at.x + w && at.x < b.x + b.width && b.y < at.y + h && at.y < b.y + b.height;
+        const free = (at: { x: number; y: number }) =>
+            !blockers.some((b) => overlaps(at, b)) &&
+            !cities.some((c) => {
+                const dx = Math.max(at.x - c.x, 0, c.x - (at.x + w));
+                const dy = Math.max(at.y - c.y, 0, c.y - (at.y + h));
+                return dx * dx + dy * dy < c.r * c.r;
+            });
+        this.mapZoomControlsAt = candidates.find(free) ?? corner;
+    }
+
+    /** Each city's centre and marker radius in scene units, without the player's zoom. */
+    private citiesInScene(): { x: number; y: number; r: number }[] {
+        const layer = this.$refs.mapZoomLayer as SVGGraphicsElement | undefined;
+        const mapEl = (this.map?.$el ?? null) as SVGGraphicsElement | null;
+        const layerCtm = layer?.getScreenCTM?.();
+        const mapCtm = mapEl?.getScreenCTM?.();
+        if (!layerCtm || !mapCtm || !this.G) return [];
+        // As in updateMapZoomRect: dividing out the zoom layer leaves the fitted transform.
+        const t = layerCtm.inverse().multiply(mapCtm);
+        const r = 27 * Math.hypot(t.a, t.b);
+        return this.G.map.cities.map((c) => ({ x: t.a * c.x + t.c * c.y + t.e, y: t.b * c.x + t.d * c.y + t.f, r }));
     }
 
     private zoomMapBy(factor: number) {
@@ -4087,10 +4167,36 @@ export default class Game extends Vue {
     mapWheelHint = false;
     private mapWheelHintTimer: ReturnType<typeof setTimeout> | null = null;
 
+    /** Where the hint's top-left corner goes, in scene units. */
+    wheelHintAt: { x: number; y: number } | null = null;
+    /** The hint's width in CSS pixels, fitted to its text once rendered. */
+    wheelHintWidth = 160;
+
     private showMapWheelHint() {
+        if (!this.mapWheelHint) this.placeMapWheelHint();
         this.mapWheelHint = true;
         if (this.mapWheelHintTimer) clearTimeout(this.mapWheelHintTimer);
-        this.mapWheelHintTimer = setTimeout(() => (this.mapWheelHint = false), 1600);
+        this.mapWheelHintTimer = setTimeout(() => (this.mapWheelHint = false), 1000);
+    }
+
+    /** Just under the house-count track (and its income legend); the map's own corner if it is missing. */
+    private placeMapWheelHint() {
+        const r = this.mapZoomRect;
+        if (!r || !(this.mapZoomPx > 0)) return;
+        const gap = 6 / this.mapZoomPx;
+        let at = { x: r.x + gap, y: r.y + gap };
+        const track = this.$refs.slotCityCount as SVGGraphicsElement | undefined;
+        const box = track?.getBoundingClientRect?.();
+        if (box && box.width > 0 && box.height > 0) {
+            const p = this.toScene(box.left, box.bottom);
+            if (p) at = { x: p[0], y: p[1] + gap };
+        }
+        this.wheelHintAt = at;
+        this.$nextTick(() => {
+            const text = this.$refs.wheelHintText as SVGTextContentElement | undefined;
+            const length = text?.getComputedTextLength?.();
+            if (length && length > 0) this.wheelHintWidth = Math.ceil(length) + 22;
+        });
     }
 
     onSceneWheel(event: WheelEvent) {
@@ -4936,7 +5042,7 @@ text {
     stroke-width: 1;
 }
 .map-zoom-button text {
-    font: bold 20px sans-serif;
+    font: bold 17px sans-serif;
     text-anchor: middle;
     dominant-baseline: middle;
     fill: #222;
@@ -4952,17 +5058,17 @@ text {
 }
 .map-wheel-hint {
     opacity: 0;
-    transition: opacity 0.35s ease;
+    transition: opacity 0.25s ease;
 }
 .map-wheel-hint.shown {
     opacity: 1;
-    transition: opacity 0.15s ease;
+    transition: opacity 0.1s ease;
 }
 .map-wheel-hint rect {
     fill: rgba(0, 0, 0, 0.6);
 }
 .map-wheel-hint text {
-    font: 600 17px sans-serif;
+    font: 600 13px sans-serif;
     fill: #fff;
     text-anchor: middle;
     dominant-baseline: middle;

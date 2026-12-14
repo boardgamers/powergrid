@@ -1,0 +1,480 @@
+{
+    "game": "powergrid",
+    "gameVersion": 13,
+    "publishedAt": "2026-12-14T03:56:20.846Z",
+    "sourceBase": "228ddbb8c7bfda63ca5612d883f4e57e927d709e",
+    "sourceCommit": "7386108",
+    "engine": {
+        "version": "2.0.40",
+        "package": {
+            "name": "powergrid-engine",
+            "version": "2.0.40",
+            "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/engine/358f2fb0c8759b44/powergrid-engine-2.0.40.tgz"
+        },
+        "entryPoint": "dist/wrapper.js",
+        "sha256": "358f2fb0c8759b44bdb2e4fd729896d499f5d3577568de341a1f8206ccad5984",
+        "bytes": 483140
+    },
+    "viewer": {
+        "version": "2.3.42",
+        "versionNote": "BGS gameinfo has no viewer semver field; this package version is identified by the immutable bundle and verified file hashes.",
+        "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.js",
+        "stylesheets": [
+            "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.css"
+        ],
+        "scriptBytes": 1335546,
+        "bundle": "split-26b8c3d9cee4338bf8fa",
+        "files": [
+            {
+                "name": "powergrid-viewer.css",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.css",
+                "bytes": 15187,
+                "storedBytes": 4045,
+                "sha256": "467ba01972b290e13c6ab844531e01966c09fe4eafc06aa4568d0fe946a28ce6"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-america.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-america.js",
+                "bytes": 85113,
+                "storedBytes": 34477,
+                "sha256": "4ddebf42d3994d82cc6fa466752d13f0b074d84a01591f119e1f9ddea8c4538c"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-australia.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-australia.js",
+                "bytes": 38512,
+                "storedBytes": 16689,
+                "sha256": "747be93e1177cd8290953bef54b9268701c862f8966d757ac5cb10d613456225"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-badenwurttemberg.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-badenwurttemberg.js",
+                "bytes": 8577,
+                "storedBytes": 4136,
+                "sha256": "ce042333f4d39d0d7d2235c5edf4201659b40d615c8b47774a40f8627059c012"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-benelux.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-benelux.js",
+                "bytes": 16630,
+                "storedBytes": 7505,
+                "sha256": "c8f996deeb74e4867dc89f5a9056689355236aa6983e336925ffa7ed3b28e1fe"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-brazil.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-brazil.js",
+                "bytes": 86016,
+                "storedBytes": 33420,
+                "sha256": "b8caa8bdf9fefcc087b35427489786903d042be093426d53aae9d9a7b2143b6c"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-bremen.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-bremen.js",
+                "bytes": 2372,
+                "storedBytes": 1333,
+                "sha256": "3a6c1031e0e3843b863ee831763cde8efa289c73e677a30a19419fb70c82cc0e"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-centraleurope.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-centraleurope.js",
+                "bytes": 55706,
+                "storedBytes": 24066,
+                "sha256": "8d531c9be5729b2a0856b4a97988ce4d23172456dd1ed2f4ff9dea644ac60efa"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-chile.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-chile.js",
+                "bytes": 45296,
+                "storedBytes": 19728,
+                "sha256": "ac0a41c873d9ec6f975275656f97de5266838335931dfa171303e334bc42f37d"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-china.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-china.js",
+                "bytes": 106839,
+                "storedBytes": 45313,
+                "sha256": "92b006304c3cf069bbc518fbd4d52e9c86217fb8bf88289aa5805fa88b98fa0c"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-europe.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-europe.js",
+                "bytes": 102212,
+                "storedBytes": 43493,
+                "sha256": "ee960f6ecfdb2d48b8e809ef7dfef6e75b773151055e61a81f68692d583a5a14"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-france.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-france.js",
+                "bytes": 45373,
+                "storedBytes": 19313,
+                "sha256": "c04b5a7b54a0555a953b6a63b777a65f620959784033d0b18428a3161dbe8da2"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-germany.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-germany.js",
+                "bytes": 44921,
+                "storedBytes": 19464,
+                "sha256": "920dbc36475f9acddccfe4a8c133ef0835b735d7b5b6f8e7a7661117f88a701d"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-hawaii.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-hawaii.js",
+                "bytes": 2690,
+                "storedBytes": 1443,
+                "sha256": "5a1384eb953c592de06ad7f36e4580bc6be9fee2a531dc0c3c807050531904d5"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-indian.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-indian.js",
+                "bytes": 78059,
+                "storedBytes": 31059,
+                "sha256": "0e933dc48f1e5018990b34f7747dd17e4e84346bd0877ca9b320d1c346c23eca"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-italy.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-italy.js",
+                "bytes": 48012,
+                "storedBytes": 19877,
+                "sha256": "2df3a7d3970e86dac379d722bf70f273282e1c480834e0f290758d75f1ad75fb"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-japan.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-japan.js",
+                "bytes": 36346,
+                "storedBytes": 15348,
+                "sha256": "76505ab7581cf533fb9f8064a0f581049abd8690cf902f4ea8d1ceda2b8e11ca"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-korea.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-korea.js",
+                "bytes": 22329,
+                "storedBytes": 10151,
+                "sha256": "9b30617093820d7e1a2c52c7fb3ef417a3676e8ccd3b06fd7eb47d3c1bf1171a"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-manhattan.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-manhattan.js",
+                "bytes": 22389,
+                "storedBytes": 9353,
+                "sha256": "ee99275c8be4f78e65ef9c6bbd2008932c2d2d65038bbfa3076fa16e648c8270"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-middleeast.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-middleeast.js",
+                "bytes": 69713,
+                "storedBytes": 28367,
+                "sha256": "e84e050737ae8bdbe56c51f4aea9a4de10792dcf1b9f20443d39115a6ddae10e"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-northamerica.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-northamerica.js",
+                "bytes": 71472,
+                "storedBytes": 28257,
+                "sha256": "f86083b009e74a04b151df089781274634a8adce0d7a4e1065acc286b354ad7c"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-northerneurope.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-northerneurope.js",
+                "bytes": 57391,
+                "storedBytes": 24075,
+                "sha256": "27dc1eebe41a002733f56d2af5cc049095fbd5643d6934bdfe81208f9d3c231a"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-paris.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-paris.js",
+                "bytes": 5748,
+                "storedBytes": 2817,
+                "sha256": "bc8a3955ba0fff54562f36a78e6396844536df18923be5885e5f4449db1d28c7"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-quebec.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-quebec.js",
+                "bytes": 96526,
+                "storedBytes": 42220,
+                "sha256": "3d7594013cc52e1f6f425185b36fa74d4b533dbc794af8fd78c8daab59024ab7"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-russia.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-russia.js",
+                "bytes": 91649,
+                "storedBytes": 39307,
+                "sha256": "6c98384fd477979c6b8ca86ec51ff9f9339238bbf3261dd48da278cf32661cd1"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-southafrica.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-southafrica.js",
+                "bytes": 10242,
+                "storedBytes": 4599,
+                "sha256": "7150551b9e0063970a2f2348b14792e7bae77bec2692342b995ad8124f68a40c"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-spainportugal.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-spainportugal.js",
+                "bytes": 40537,
+                "storedBytes": 17762,
+                "sha256": "2d654fd7f2c70c8bd7afcfe22b88d9b7ff607972189c18e59947f9ac63fc7144"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-switzerland.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-switzerland.js",
+                "bytes": 1684,
+                "storedBytes": 1005,
+                "sha256": "b3a3c4a0930970d65038d5963e572f929861b851d994dfb475b95a3f5cf56430"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.geography-ukireland.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-ukireland.js",
+                "bytes": 29283,
+                "storedBytes": 12489,
+                "sha256": "db5a0d14a7cdb834d12ddd8a9f41e4ad66bb0ef43552595fb630bfc9df184d3e"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.js",
+                "bytes": 1335546,
+                "storedBytes": 346917,
+                "sha256": "7b5b1d6ea67d7d1800ee95413ce6cf00471610cc4e2e7942651f03471eb0af29"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-da.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-da.js",
+                "bytes": 133192,
+                "storedBytes": 42216,
+                "sha256": "f9846ad734e7ce6b8391f1cfdc19369b35c14c1b4f1b30f4861f4302fd1b6199"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-de.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-de.js",
+                "bytes": 139411,
+                "storedBytes": 45106,
+                "sha256": "f6750d502c800e76f2f820a53a4c793187dfb33c21596936ff42963344c7b558"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-el.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-el.js",
+                "bytes": 199636,
+                "storedBytes": 56520,
+                "sha256": "95fbf89a4756c4d30b8cc6731a9a885dfc93447594c54f753bc438644e6584ea"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-fa.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-fa.js",
+                "bytes": 171388,
+                "storedBytes": 47135,
+                "sha256": "5c9e9dc9d4c990e25385b68d7cd48c3f7d785188ccd433d75cd7e8418aee0103"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-fr.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-fr.js",
+                "bytes": 144749,
+                "storedBytes": 44871,
+                "sha256": "d7b235bd4210b3e89165358e6a6c21a9f3bd42ec97c6065580e2e4bda3fa385c"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-hi.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-hi.js",
+                "bytes": 220529,
+                "storedBytes": 53916,
+                "sha256": "f775aa6fc49259af8cd5dca037d934a4d7cc41cb240d7be1e672e92f0dc01a04"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-it.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-it.js",
+                "bytes": 139926,
+                "storedBytes": 43738,
+                "sha256": "7c1ead0fa4637ec2196fa44ae77752e7a17a549df857134fbd3f1ee7018ecf51"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-ko.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-ko.js",
+                "bytes": 147290,
+                "storedBytes": 49397,
+                "sha256": "4af1914be577ef1fc0527167ec9986e65aa3598037af6f148d39d5191b7d9884"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-nl.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-nl.js",
+                "bytes": 137209,
+                "storedBytes": 43382,
+                "sha256": "a6d331ab1464b5f8bddb69d536196b649eb04dc45095f3e4597a6e0a3342c13b"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-pl.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-pl.js",
+                "bytes": 136720,
+                "storedBytes": 45388,
+                "sha256": "0eb32a29f0ae09899b5211981bf6ecc6492b33fed5cb2f6a654e2a576f84750b"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-pt-BR.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-pt-BR.js",
+                "bytes": 138441,
+                "storedBytes": 43550,
+                "sha256": "1224d33c43c4d35ded1d6b22893aefd3b5f2af9f0a772e09ea7c5dd5ffa1a8c8"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-ro.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-ro.js",
+                "bytes": 141689,
+                "storedBytes": 44490,
+                "sha256": "2d7df76c93e5fe29b93fcf505b55367eed55a0c9b48f4e639711b43648dcf779"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-ru.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-ru.js",
+                "bytes": 185194,
+                "storedBytes": 54716,
+                "sha256": "606c0be4de9aba1c8cc02111d83f8bbd531dfd2a2148172c2bd83f00dd2fc101"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-vi.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-vi.js",
+                "bytes": 153192,
+                "storedBytes": 45113,
+                "sha256": "9e7ee164470eafc14cc6c7e5cda1f1d42cdeb8bbcd9a00f623b43c8f7f66ff72"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-zh-CN.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-zh-CN.js",
+                "bytes": 125903,
+                "storedBytes": 44370,
+                "sha256": "84479b4480de4642ad1aeb169e0fc9385c0475d6ffefda05b97571c9436c5dd9"
+            },
+            {
+                "name": "powergrid-viewer.umd.min.locale-zh-TW.js",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-zh-TW.js",
+                "bytes": 130375,
+                "storedBytes": 48976,
+                "sha256": "46361381845ffd2bd5285605a0e334b2e60d9f919202928b659e016d119cf21f"
+            }
+        ]
+    },
+    "previous": {
+        "engine": {
+            "package": {
+                "name": "powergrid-engine",
+                "version": "2.0.39",
+                "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/engine/4d20795c1f235533/powergrid-engine-2.0.39.tgz"
+            },
+            "entryPoint": "dist/wrapper.js"
+        },
+        "viewer": {
+            "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-bb7dd13605b750b0bef1/powergrid-viewer.umd.min.js",
+            "topLevelVariable": "powergrid",
+            "dependencies": {
+                "scripts": [
+                    "https://cdn.jsdelivr.net/npm/vue@^2/dist/vue.min.js"
+                ],
+                "stylesheets": [
+                    "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-bb7dd13605b750b0bef1/powergrid-viewer.css"
+                ]
+            },
+            "fullScreen": true,
+            "replayable": true,
+            "trusted": false,
+            "alternate": {
+                "url": "",
+                "topLevelVariable": "",
+                "dependencies": {
+                    "scripts": [],
+                    "stylesheets": []
+                },
+                "fullScreen": true,
+                "replayable": false,
+                "trusted": false
+            },
+            "chat": true,
+            "fullScreenMobile": true,
+            "thumbnail": true,
+            "scriptBytes": 1276327
+        },
+        "meta": {
+            "bots": true,
+            "replay": true,
+            "multiplayerUndo": false
+        }
+    },
+    "verification": {
+        "publicGameinfo": "https://boardgamers.space/api/boardgame/powergrid/info/13",
+        "meta": {
+            "bots": true,
+            "replay": true,
+            "multiplayerUndo": true
+        },
+        "engineTarballExactBytes": true,
+        "allViewerFilesExactBytes": true,
+        "unrelatedMetadataUnchanged": true,
+        "packedEngineCanUndoMoveAndExactReplay": true,
+        "engineBuild": true,
+        "engineMocha": {
+            "passing": 922,
+            "timeout": 10000
+        },
+        "viewerUnit": {
+            "passing": 137
+        },
+        "viewerPackageAndBundleSize": true,
+        "browserSmoke": {
+            "widths": [
+                390,
+                1400
+            ],
+            "chatFocus": true
+        },
+        "liveCDN": [
+            {
+                "width": 390,
+                "passed": true,
+                "assets": [
+                    {
+                        "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.css",
+                        "status": 200
+                    },
+                    {
+                        "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.js",
+                        "status": 200
+                    },
+                    {
+                        "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-fr.js",
+                        "status": 200
+                    },
+                    {
+                        "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-germany.js",
+                        "status": 200
+                    }
+                ]
+            },
+            {
+                "width": 1400,
+                "passed": true,
+                "assets": [
+                    {
+                        "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.css",
+                        "status": 200
+                    },
+                    {
+                        "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.js",
+                        "status": 200
+                    },
+                    {
+                        "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.geography-germany.js",
+                        "status": 200
+                    },
+                    {
+                        "url": "https://s3.fr-par.scw.cloud/bgs-assets/games/powergrid/13/viewer/split-26b8c3d9cee4338bf8fa/powergrid-viewer.umd.min.locale-fr.js",
+                        "status": 200
+                    }
+                ]
+            }
+        ],
+        "screenshot": "/tmp/moon-4c7caabe-powergrid-undo.png"
+    },
+    "delivery": {
+        "releaseBranch": "master",
+        "remotes": [
+            "origin",
+            "coyogit"
+        ],
+        "excludedRemote": "m is an unrelated contributor fork, not a release mirror"
+    }
+}

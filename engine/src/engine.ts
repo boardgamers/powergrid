@@ -190,6 +190,7 @@ export function setup(
         fusionEcological = FUSION_IS_ECOLOGICAL,
         legacyEcological = false,
         wienFreeGarbage = false,
+        middleEastStep3Card = true,
     }: GameOptions,
     seed?: string,
     forceDeck?: PowerPlant[],
@@ -565,6 +566,7 @@ export function setup(
             ...(sampleShuffled ? { shuffledSample: true } : {}),
             ...(ecologicalRules ? { fusionEcological } : {}),
             ...(wienFreeGarbage ? { wienFreeGarbage: true } : {}),
+            ...(middleEastStep3Card && chosenMap.name == 'Middle East' ? { middleEastStep3Card: true } : {}),
         },
         log: [],
         hiddenLog: [],
@@ -1220,6 +1222,11 @@ export function move(
                         });
                         G.phase = Phase.Building;
 
+                        // Middle East: the Step 3 card came up for the first time in Resources.
+                        if (G.middleEastStep2Next) {
+                            beginStep2MiddleEast(G);
+                        }
+
                         if (G.map.name == 'India') {
                             G.citiesBuiltInCurrentRound = 0;
                         }
@@ -1341,6 +1348,11 @@ export function move(
                                         event: `Power outage! ${G.citiesBuiltInCurrentRound} built this round, which is more than twice the number of players.`,
                                     });
                                 }
+                            }
+
+                            // Middle East: the Step 3 card came up for the first time in Building.
+                            if (G.middleEastStep2Next) {
+                                beginStep2MiddleEast(G);
                             }
 
                             if (G.map.name == 'China' && G.step <= 2) {
@@ -1569,16 +1581,22 @@ export function move(
                             G.powerPlantsDeck.push(powerPlantToPush);
                             addPowerPlant(G);
 
-                            // If Step 3 was drawn above, futureMarket will be empty so use actualMarket instead
-                            powerPlantToPush = G.futureMarket.length ? G.futureMarket.pop()! : G.actualMarket.pop()!;
-                            G.log.push({
-                                type: 'event',
-                                event: `Putting Power Plant ${plantLabel(
-                                    powerPlantToPush.number
-                                )} on the bottom of the deck.`,
-                            });
-                            G.powerPlantsDeck.push(powerPlantToPush);
-                            addPowerPlant(G);
+                            if (!G.options.middleEastStep3Card || G.futureMarket.length > 0) {
+                                // If Step 3 was drawn above, futureMarket will be empty so use actualMarket instead.
+                                // (Older games only: since middleEastStep3Card the second card starts Step 3,
+                                // which leaves no future market to take a second plant from.)
+                                powerPlantToPush = G.futureMarket.length
+                                    ? G.futureMarket.pop()!
+                                    : G.actualMarket.pop()!;
+                                G.log.push({
+                                    type: 'event',
+                                    event: `Putting Power Plant ${plantLabel(
+                                        powerPlantToPush.number
+                                    )} on the bottom of the deck.`,
+                                });
+                                G.powerPlantsDeck.push(powerPlantToPush);
+                                addPowerPlant(G);
+                            }
                         } else if (G.futureMarket.length > 0) {
                             if (
                                 G.map.name == 'Benelux' &&
@@ -1658,6 +1676,11 @@ export function move(
                             p.passed = p.isDropped;
                         });
                         G.auctionSkips = 0;
+
+                        // Middle East: the Step 3 card came up for the first time in Bureaucracy.
+                        if (G.middleEastStep2Next) {
+                            beginStep2MiddleEast(G);
+                        }
 
                         if (G.actualMarket.length > 0) {
                             G.phase = Phase.Auction;
@@ -2604,7 +2627,39 @@ export function addPowerPlant(G: GameState): void {
         }
 
         let skipAdd = false;
-        if (powerPlant.number == 99) {
+        if (powerPlant.number == 99 && G.options.middleEastStep3Card && G.map.name == 'Middle East') {
+            if (G.step == 1 && !G.middleEastStep2Next) {
+                // The first time: shuffle the stack, put the card back underneath, and
+                // carry on with the phase by drawing a replacement. Until Step 2 begins at
+                // the start of the next phase it is still Step 1, so garbage and uranium
+                // plants removed meanwhile go under the stack, below the card.
+                G.powerPlantsDeck = shuffle(G.powerPlantsDeck, G.seed + ':middle-east-step-3');
+                G.powerPlantsDeck.push(powerPlant);
+                G.middleEastStep2Next = true;
+                G.log.push({
+                    type: 'event',
+                    event: 'The Step 3 card is drawn for the first time: it goes back under the shuffled stack. Step 2 will begin next phase.',
+                });
+                addPowerPlant(G);
+                return;
+            }
+
+            // The second time: Step 3 begins at the start of the next phase, as on every map.
+            G.powerPlantsDeck = shuffle(G.powerPlantsDeck, G.seed);
+            if (G.phase != Phase.Auction) {
+                const powerPlantDiscarded = G.actualMarket.shift();
+                G.log.push({
+                    type: 'event',
+                    event: `Step 3 will begin next phase, Power Plant ${plantLabel(
+                        powerPlantDiscarded?.number
+                    )} discarded.`,
+                });
+                G.actualMarket = [...G.actualMarket, ...G.futureMarket].sort((a, b) => a.number - b.number);
+                G.futureMarket = [];
+                return;
+            }
+            // In the auction it waits in the market as the biggest plant until the phase ends.
+        } else if (powerPlant.number == 99) {
             // Drawn before Step 2 has begun: Step 2's setup comes first, then Step 3's.
             // In the auction it waits for the end of the phase, with Step 3's.
             if (G.phase != Phase.Auction && step2BeforeStep3(G)) {
@@ -2960,6 +3015,25 @@ function startStep(G: GameState, step: 2 | 3, event = `Starting Step ${step}.`) 
     (G.pendingMessages ??= []).push(`Starting Step ${step}.`);
 }
 
+// Middle East, at the start of the phase after the Step 3 card's first draw: Step 2
+// begins and, just this once, the two smallest plants leave the current market, a new
+// plant drawn after each (see options.middleEastStep3Card).
+function beginStep2MiddleEast(G: GameState) {
+    delete G.middleEastStep2Next;
+    startStep(G, 2, 'Starting Step 2, discarding the two smallest power plants.');
+    for (let i = 0; i < 2; i++) {
+        const powerPlantDiscarded = G.actualMarket.shift();
+        if (!powerPlantDiscarded) break;
+        G.log.push({
+            type: 'event',
+            event: `Power Plant ${plantLabel(powerPlantDiscarded.number)} discarded to start step 2.`,
+        });
+        addPowerPlant(G);
+    }
+}
+
+// Games created before options.middleEastStep3Card: the card held a market slot until
+// the end of the auction, then went back under the deck here.
 function enterStepTwoMiddleEast(G: GameState) {
     // Shuffle deck of remaining power plants and put step 3 card back underneath.
     const step3 = G.futureMarket.pop()!;
@@ -3253,6 +3327,7 @@ export function reconstructionOptions(options: GameOptions, log: LogItem[] = [])
         step2BeforeStep3: options.step2BeforeStep3 ?? false,
         shuffledSample: options.shuffledSample ?? false,
         legacyEcological: options.fusionEcological === undefined,
+        middleEastStep3Card: options.middleEastStep3Card ?? false,
         ...(wienFreeGarbage ? { wienFreeGarbage: true } : {}),
     };
 }
@@ -3430,8 +3505,12 @@ function toResourcesPhase(G: GameState) {
         }
     }
 
+    if (G.middleEastStep2Next) {
+        beginStep2MiddleEast(G);
+    }
+
     if (G.futureMarket.find((pp) => pp.number == 99)) {
-        if (G.map.name == 'Middle East' && G.step == 1) {
+        if (G.map.name == 'Middle East' && G.step == 1 && !G.options.middleEastStep3Card) {
             enterStepTwoMiddleEast(G);
         } else {
             if (step2BeforeStep3(G)) {

@@ -96,6 +96,11 @@ export interface GameOptions {
     // never less than $1. Set only when rebuilding a game whose log already shows a
     // $0 garbage buy, so it replays as it was played (see reconstructionOptions).
     wienFreeGarbage?: boolean;
+    // Middle East, as the rulebook says (#183): the first Step 3 card goes back under the
+    // reshuffled stack at once and a replacement is drawn, Step 2 begins at the start of
+    // the next phase, and the second draw starts Step 3 the way every other map does.
+    // Stored on new Middle East games; older ones replay the way they were played.
+    middleEastStep3Card?: boolean;
 }
 
 export enum ResourceType {
@@ -326,6 +331,9 @@ export interface GameState {
     // and second depletions (rotate one to the deck bottom each round), 2 = after
     // the second depletion (whole market buyable, box the smallest each round).
     manhattanDepletion?: number;
+    // Middle East: the Step 3 card has been drawn once, so Step 2 begins at the start
+    // of the next phase (see options.middleEastStep3Card).
+    middleEastStep2Next?: boolean;
     // Names of building spaces blocked at setup (Manhattan player-count scaling).
     // Blocked spaces stay in the connection graph — they are transitable (flat-5
     // per space) but can never hold a house. Chosen by GameMap.blockSpaces.

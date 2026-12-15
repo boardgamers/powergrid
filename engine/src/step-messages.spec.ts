@@ -84,8 +84,22 @@ describe('step announcements', () => {
         takeMessages(result, [2, 3]);
     });
 
-    it('announces the Middle East first deck depletion as Step 2', () => {
+    it('announces Middle East Step 2 at the start of the phase after the first Step 3 card', async () => {
         const G = lastPlayerIn(Phase.Building, 'Middle East');
+        G.actualMarket.shift();
+        G.powerPlantsDeck.unshift(getPowerPlant(99));
+        addPowerPlant(G);
+        expect(G.step).to.equal(1);
+        takeMessages(G, []);
+        const result = await wrapper.move(G, pass, 0);
+        expect(result.phase).to.equal(Phase.Bureaucracy);
+        expect(result.step).to.equal(2);
+        takeMessages(result, [2]);
+    });
+
+    it('keeps the old immediate Middle East Step 2 for games created before the rule', () => {
+        const G = lastPlayerIn(Phase.Building, 'Middle East');
+        delete G.options.middleEastStep3Card;
         G.actualMarket.shift();
         G.powerPlantsDeck.unshift(getPowerPlant(99));
         addPowerPlant(G);

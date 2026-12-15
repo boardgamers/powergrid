@@ -122,7 +122,9 @@
                     :poweringIncome="poweringIncome"
                     :compact="stacked"
                     :citiesToEndGame="G.citiesToEndGame"
-                    :citiesToStep2="G.map.name === 'Manhattan' ? undefined : G.citiesToStep2"
+                    :citiesToStep2="
+                        G.map.name === 'Manhattan' || G.map.name === 'Middle East' ? undefined : G.citiesToStep2
+                    "
                 />
             </g>
 
@@ -1149,7 +1151,15 @@
                             <li v-if="G.map.name !== 'Manhattan'">
                                 <strong>Step 2:</strong>
                                 <ul>
-                                    <li>
+                                    <li v-if="G.map.name === 'Middle East'">
+                                        Starts at the next phase after the Step 3 card is drawn for the first time (it
+                                        goes back under the shuffled stack); cities do not trigger it
+                                    </li>
+                                    <li v-if="G.map.name === 'Middle East'">
+                                        When it starts, the two smallest power plants leave the market, a new one drawn
+                                        after each
+                                    </li>
+                                    <li v-else>
                                         Starts after building phase where a player has
                                         {{ G.citiesToStep2 }} or more cities
                                     </li>

@@ -8,6 +8,9 @@
                     class="step-card-notice"
                     data-step-card-notice
                     role="status"
+                    :style="
+                        stepCardNoticeAt && { left: `${stepCardNoticeAt.left}px`, top: `${stepCardNoticeAt.top}px` }
+                    "
                     @click="stepCardNotice = null"
                 >
                     {{ stepCardNotice }}
@@ -1754,10 +1757,25 @@ export default class Game extends Vue {
         if (this.stepCardDrawsSeen !== null && draws.length > this.stepCardDrawsSeen) {
             const last = draws[draws.length - 1];
             this.stepCardNotice = last.type == 'event' ? last.event : null;
+            this.placeStepCardNotice();
             if (this.stepCardNoticeTimer) clearTimeout(this.stepCardNoticeTimer);
             this.stepCardNoticeTimer = setTimeout(() => (this.stepCardNotice = null), STEP_CARD_NOTICE_MS);
         }
         this.stepCardDrawsSeen = Math.max(this.stepCardDrawsSeen ?? 0, draws.length);
+    }
+
+    // Where the zoom hint shows: just under the house-count track, from its left edge. If the
+    // track is scrolled out of view, the stylesheet's place under the status bar stands.
+    stepCardNoticeAt: { left: number; top: number } | null = null;
+    private placeStepCardNotice() {
+        this.stepCardNoticeAt = null;
+        const bar = this.$el?.querySelector?.('.statusBar');
+        const track = (this.$refs.slotCityCount as SVGGraphicsElement | undefined)?.getBoundingClientRect?.();
+        if (!bar || !track || !(track.width > 0)) return;
+        const barBox = bar.getBoundingClientRect();
+        const top = track.bottom - barBox.bottom + 6;
+        if (top < 8 || track.bottom > window.innerHeight - 40) return;
+        this.stepCardNoticeAt = { left: Math.max(8, track.left - barBox.left), top: barBox.height + top };
     }
 
     @Provide()
@@ -4641,15 +4659,16 @@ ul {
     z-index: 10;
     flex-shrink: 0;
 }
-/* Middle East's Step 3 card draws: centred just under the status bar, which stays on
-   screen, so it is seen wherever the board is scrolled. A tap dismisses it. */
+/* Middle East's Step 3 card draws: where the zoom hint shows, under the house-count track,
+   clear of the market (John, 2026-12-16). Placed when it appears (stepCardNoticeAt); the
+   default is just under the sticky status bar, for when the track is scrolled away. */
 .step-card-notice {
     position: absolute;
-    top: calc(100% + 12px);
-    left: 50%;
-    transform: translateX(-50%);
+    top: calc(100% + 8px);
+    left: 12px;
     width: max-content;
-    max-width: min(560px, calc(100% - 24px));
+    max-width: min(520px, calc(100% - 24px));
+    text-align: left;
     box-sizing: border-box;
     padding: 10px 16px;
     border: 2px solid #f0c419;

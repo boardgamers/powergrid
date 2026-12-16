@@ -184,6 +184,49 @@
                     >
                         {{ G.cardsLeft }}
                     </text>
+                    <!-- A tap target for touch screens, which never show the card's tooltip:
+                         whether the next card is an initial plant (Recharged's darker card back). -->
+                    <g
+                        v-if="G.options.variant == 'recharged'"
+                        class="deck-info-button"
+                        data-deck-info
+                        role="button"
+                        tabindex="0"
+                        aria-label="Draw pile information"
+                        :aria-expanded="deckInfoOpen ? 'true' : 'false'"
+                        :transform="`translate(${95 + G.cardsLeft / 5}, ${38 - G.cardsLeft / 10})`"
+                        @click="deckInfoOpen = !deckInfoOpen"
+                        @keydown.enter.prevent="deckInfoOpen = !deckInfoOpen"
+                        @keydown.space.prevent="deckInfoOpen = !deckInfoOpen"
+                    >
+                        <circle r="16" fill="transparent" />
+                        <circle r="8" fill="white" stroke="black" stroke-width="1.5" />
+                        <text
+                            text-anchor="middle"
+                            dominant-baseline="central"
+                            font-size="12"
+                            font-weight="700"
+                            font-family="serif"
+                            fill="black"
+                            translate="no"
+                        >
+                            i
+                        </text>
+                    </g>
+                    <foreignObject
+                        v-if="deckInfoOpen && G.options.variant == 'recharged'"
+                        x="0"
+                        y="18"
+                        width="130"
+                        height="60"
+                        @click="deckInfoOpen = false"
+                    >
+                        <div xmlns="http://www.w3.org/1999/xhtml" class="deck-info">
+                            <div>{{ G.cardsLeft }} cards left</div>
+                            <div v-if="G.nextCardWeak">The next card is an initial plant</div>
+                            <div v-else>The next card is not an initial plant</div>
+                        </div>
+                    </foreignObject>
                 </template>
             </g>
 
@@ -817,7 +860,8 @@
                         :isCurrentPlayer="isCurrentPlayer(playerIndex) && !poweringSubmitting"
                         :ended="gameEnded(G)"
                         :isPlayer="player == playerIndex"
-                        :ranking="sortedPlayers.findIndex((x) => x.id == G.players[playerIndex].id) + 1"
+                        :ranking="finalRanking(G.players[playerIndex]).ranking"
+                        :tied="finalRanking(G.players[playerIndex]).tied"
                         :showMoney="player == playerIndex || moneyIsPublic || G.analysisMoney === 'hypothetical'"
                         :moneyEditable="canEditAnalysisMoney()"
                         @editMoney="openAnalysisMoney(playerIndex)"
@@ -1061,6 +1105,12 @@
                                     {{ player.name }}
                                 </div>
                             </th>
+                        </tr>
+                        <tr data-final-place>
+                            <td>Place</td>
+                            <td v-for="player in sortedPlayers" :key="'FP' + player.id">
+                                <div>{{ placeLabel(player) }}</div>
+                            </td>
                         </tr>
                         <tr v-for="(cat, i) in ['Cities Powered', 'Money', 'Total Cities']" :key="'FC_' + cat">
                             <td>{{ cat }}</td>
@@ -1341,7 +1391,7 @@ import {
     RoundPlan,
 } from 'powergrid-engine/src/planning';
 import { PhasePlan, PremoveCommand, canQueuePhases } from 'powergrid-engine/src/premoves';
-import { completedPhases } from '../util/round-plan';
+import { completedPhases, entriesAfterUndo, powerFreePlants } from '../util/round-plan';
 import Resources from './boards/Resources.vue';
 import ResupplyBadge from './boards/ResupplyBadge.vue';
 import { LogMove } from 'powergrid-engine/src/log';
@@ -1356,6 +1406,7 @@ import {
 } from 'powergrid-engine/src/gamestate';
 import { City, maps, mapsRecharged } from 'powergrid-engine/src/maps';
 import { formatDuration } from '../util/time';
+import { replayStats, returnOnPlantSpend, revenueShare, ReplayStats } from '../util/game-stats';
 import { HolidayDecorations, inHolidaySeason, nextHolidaySetting } from '../util/holiday';
 import {
     HOUSE_EFFECT_NAMES,
@@ -1742,6 +1793,8 @@ export default class Game extends Vue {
 
     endScoreVisible = false;
     spendingVisible = false;
+    // Plants bought and average turn order per seat, from one replay of the finished game (Game Stats table).
+    gameReplayStats: { logLength: number; stats: ReplayStats | null } | null = null;
     rulesVisible = false;
 
     totalBid: number = 0;
@@ -1859,6 +1912,8 @@ export default class Game extends Vue {
     // without any server call (the platform's saved state IS the turn start).
     editingBid: string | null = null;
     replacementBid = 0;
+    // The draw pile's information panel, opened from its (i) button.
+    deckInfoOpen = false;
     get revisableBid(): string | undefined {
         return !this.analysisMoneyPending &&
             this.analysisMoneyTarget === null &&
@@ -2063,7 +2118,7 @@ export default class Game extends Vue {
         try {
             const base = this.roundPlan ? this.committedState! : this.G!;
             this.planningBase = copyState(base);
-            this.roundPlan = startRoundPlan(base, this.player!);
+            this.roundPlan = powerFreePlants(startRoundPlan(base, this.player!));
             this.planningError = '';
             this.showPlan();
         } catch (error) {
@@ -2088,7 +2143,7 @@ export default class Game extends Vue {
         this.roundPlan = replayRoundPlan(
             this.planningBase!,
             this.player!,
-            this.roundPlan.entries.slice(0, -1),
+            entriesAfterUndo(this.roundPlan.entries),
             this.roundPlan.startPhase
         );
         this.planningError = '';
@@ -2976,7 +3031,10 @@ export default class Game extends Vue {
 
         if (this.roundPlan) {
             try {
+                const entering = this.roundPlan.state.phase !== Phase.Bureaucracy;
                 this.roundPlan = planMove(this.roundPlan, move);
+                // Green plants start powered, as they do in the live game.
+                if (entering) this.roundPlan = powerFreePlants(this.roundPlan);
                 this.planningError = '';
                 this.showPlan();
             } catch (error) {
@@ -3631,10 +3689,43 @@ export default class Game extends Vue {
         return playersSortedByScore(this.G!);
     }
 
+    // Standard competition ranking: players level on cities powered, money and cities
+    // share a place rather than being split by table order.
+    finalRanking(player: Player): { ranking: number; tied: boolean } {
+        const key = (p: Player) => [p.citiesPowered, p.money, p.cities.length];
+        const mine = key(player);
+        let ranking = 1;
+        let tied = false;
+        for (const other of this.G!.players) {
+            if (other.id == player.id) continue;
+            const theirs = key(other);
+            const cmp = theirs.map((v, i) => v - mine[i]).find((d) => d != 0) ?? 0;
+            if (cmp > 0) ranking++;
+            else if (cmp == 0) tied = true;
+        }
+        return { ranking, tied };
+    }
+
+    placeLabel(player: Player): string {
+        const { ranking, tied } = this.finalRanking(player);
+        const ordinal = ranking + (['st', 'nd', 'rd'][ranking - 1] ?? 'th');
+        return tied ? `Tied ${ordinal}` : ordinal;
+    }
+
+    // Plants bought and the turn order are not kept in the state, so they take a replay:
+    // only when the table is opened.
+    @Watch('spendingVisible')
+    onSpendingVisible(visible: boolean) {
+        if (!visible || !this.G || this.gameReplayStats?.logLength === this.G.log.length) return;
+        this.gameReplayStats = { logLength: this.G.log.length, stats: replayStats(this.G) };
+    }
+
     // Rows of the end-of-game Spending table, in display order.
     get spendingRows(): { label: string; value: (player: Player) => string | number }[] {
         return [
             { label: 'Income', value: (p) => p.totalIncome },
+            // Each player's share of all the income paid out over the game.
+            { label: 'Revenue Share', value: (p) => revenueShare(this.G!, p) },
             { label: 'Spending: Cities', value: (p) => p.totalSpentCities },
             { label: 'Spending: Connections', value: (p) => p.totalSpentConnections },
             {
@@ -3647,7 +3738,15 @@ export default class Game extends Vue {
                         : '-',
             },
             { label: 'Spending: Plants', value: (p) => p.totalSpentPlants },
+            { label: 'Plants Bought', value: (p) => this.gameReplayStats?.stats?.plantsBought[p.id] ?? '-' },
             { label: 'Spending: Resources', value: (p) => p.totalSpentResources },
+            // Income over the game for each dollar spent on plants and fuel.
+            { label: 'Return on Plant Spend', value: (p) => returnOnPlantSpend(p) },
+            {
+                // 1 is the leader's seat, up to the number of players.
+                label: 'Average Turn Order',
+                value: (p) => this.gameReplayStats?.stats?.averageTurnOrder[p.id].toFixed(1) ?? '-',
+            },
             // Every clock is stopped once the game ends, so the banked total is final.
             { label: 'Time Used', value: (p) => formatDuration(playerTimeUsed(p)) },
         ];
@@ -4929,6 +5028,26 @@ text {
 </style>
 
 <style>
+/* The draw pile's (i) button and the panel it opens over the pile. */
+.deck-info-button {
+    cursor: pointer;
+}
+.deck-info-button:focus-visible {
+    outline: 2px solid black;
+}
+.deck-info {
+    box-sizing: border-box;
+    height: 100%;
+    padding: 4px 6px;
+    border: 1.5px solid black;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.95);
+    color: black;
+    font-family: Arial, sans-serif;
+    font-size: 12px;
+    line-height: 1.3;
+    cursor: pointer;
+}
 /* Your house skin button and its picker (the same look as the board options beside them). */
 .house-look-button {
     cursor: pointer;

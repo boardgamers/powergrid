@@ -817,7 +817,8 @@
                         :isCurrentPlayer="isCurrentPlayer(playerIndex) && !poweringSubmitting"
                         :ended="gameEnded(G)"
                         :isPlayer="player == playerIndex"
-                        :ranking="sortedPlayers.findIndex((x) => x.id == G.players[playerIndex].id) + 1"
+                        :ranking="finalRanking(G.players[playerIndex]).ranking"
+                        :tied="finalRanking(G.players[playerIndex]).tied"
                         :showMoney="player == playerIndex || moneyIsPublic || G.analysisMoney === 'hypothetical'"
                         :moneyEditable="canEditAnalysisMoney()"
                         @editMoney="openAnalysisMoney(playerIndex)"
@@ -1061,6 +1062,12 @@
                                     {{ player.name }}
                                 </div>
                             </th>
+                        </tr>
+                        <tr data-final-place>
+                            <td>Place</td>
+                            <td v-for="player in sortedPlayers" :key="'FP' + player.id">
+                                <div>{{ placeLabel(player) }}</div>
+                            </td>
                         </tr>
                         <tr v-for="(cat, i) in ['Cities Powered', 'Money', 'Total Cities']" :key="'FC_' + cat">
                             <td>{{ cat }}</td>
@@ -3629,6 +3636,29 @@ export default class Game extends Vue {
 
     get sortedPlayers() {
         return playersSortedByScore(this.G!);
+    }
+
+    // Standard competition ranking: players level on cities powered, money and cities
+    // share a place rather than being split by table order.
+    finalRanking(player: Player): { ranking: number; tied: boolean } {
+        const key = (p: Player) => [p.citiesPowered, p.money, p.cities.length];
+        const mine = key(player);
+        let ranking = 1;
+        let tied = false;
+        for (const other of this.G!.players) {
+            if (other.id == player.id) continue;
+            const theirs = key(other);
+            const cmp = theirs.map((v, i) => v - mine[i]).find((d) => d != 0) ?? 0;
+            if (cmp > 0) ranking++;
+            else if (cmp == 0) tied = true;
+        }
+        return { ranking, tied };
+    }
+
+    placeLabel(player: Player): string {
+        const { ranking, tied } = this.finalRanking(player);
+        const ordinal = ranking + (['st', 'nd', 'rd'][ranking - 1] ?? 'th');
+        return tied ? `Tied ${ordinal}` : ordinal;
     }
 
     // Rows of the end-of-game Spending table, in display order.

@@ -28,16 +28,16 @@
         >
             <title>{{ supporterBadge.label }}</title>
         </image>
+        <!-- The name is the player's own text and never translated; the status after it is. -->
         <text
-            :data-bgs-player="owner"
             style="pointer-events: all"
-            tabindex="0"
             :x="supporterBadge ? 27 : 5"
             y="13"
             font-weight="600"
             :fill="colorText(color)"
         >
-            {{ getPlayerName() }}
+            <tspan :data-bgs-player="owner" tabindex="0">{{ getPlayerName() }}</tspan
+            ><tspan v-if="playerStatus" data-player-status>{{ ' ' + playerStatus }}</tspan>
         </text>
         <text
             v-if="showMoney"
@@ -286,6 +286,7 @@ export default class PlayerBoard extends Vue {
     @Prop() ended?: boolean;
     @Prop() isPlayer?: boolean;
     @Prop() ranking?: number;
+    @Prop() tied?: boolean;
     @Prop() showMoney?: boolean;
     @Prop() hypotheticalMoney?: boolean;
     @Prop({ default: false }) moneyEditable!: boolean;
@@ -362,33 +363,23 @@ export default class PlayerBoard extends Vue {
         if (this.preferences.colorBlind && this.owner !== undefined)
             name += `${playerSymbol(this.owner, this.preferences)} · `;
         name += this.player.name;
-
-        if (this.ended) {
-            switch (this.ranking) {
-                case 1:
-                    name += ' (1st)';
-                    break;
-                case 2:
-                    name += ' (2nd)';
-                    break;
-                case 3:
-                    name += ' (3rd)';
-                    break;
-                case 4:
-                case 5:
-                case 6:
-                    name += ` (${this.ranking}th)`;
-                    break;
-            }
-        } else if (this.player.skipAuction) {
-            name += ' (Skipping)';
-        } else if (this.player.passed) {
-            name += ' (Passed)';
-        } else if (this.player.bid && !this.isCurrentPlayer && this.showBid) {
-            name += ' (Bid: $' + this.player.bid + ')';
-        }
-
         return name;
+    }
+
+    // Shown after the name and translated on the page like any other label; the name never is.
+    get playerStatus(): string {
+        if (this.ended && this.ranking) {
+            const suffixes = ['st', 'nd', 'rd'];
+            const ordinal = this.ranking + (suffixes[this.ranking - 1] ?? 'th');
+            return this.tied ? `(Tied ${ordinal})` : `(${ordinal})`;
+        } else if (this.player.skipAuction) {
+            return '(Skipping)';
+        } else if (this.player.passed) {
+            return '(Passed)';
+        } else if (this.player.bid && !this.isCurrentPlayer && this.showBid) {
+            return '(Bid: $' + this.player.bid + ')';
+        }
+        return '';
     }
 
     activationState(plant: PowerPlant) {

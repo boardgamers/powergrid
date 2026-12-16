@@ -88,15 +88,15 @@ export async function checkUndoMove(page) {
 
     // Undo asks BGS, which answers with the earlier state: a bid dialled on the newer
     // position must not survive it.
-    assert.equal(await visor.textContent(), '11');
+    assert.equal(await visor.inputValue(), '11');
     for (let i = 0; i < 2; i++) await page.locator('.calculator > g').nth(0).click();
-    assert.equal(await visor.textContent(), '13');
+    assert.equal(await visor.inputValue(), '13');
     await control.click();
     assert.equal(await page.evaluate(() => undoRequests), 1);
     await control.waitFor({ state: 'detached' });
     await emit('state', firstRaise);
     await control.waitFor();
-    assert.equal(await visor.textContent(), '9', 'the earlier bid floor, not the dialled bid');
+    assert.equal(await visor.inputValue(), '9', 'the earlier bid floor, not the dialled bid');
     assert.match(await page.locator('.status-message').textContent(), /your turn to bid/);
 
     // A turn in progress is taken back by the board's own Undo first.

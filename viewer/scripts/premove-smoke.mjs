@@ -96,8 +96,9 @@ try {
     assert.equal(await deckLabel(), initialDeck, 'public deck display survives local city builds');
     await done().click();
     await phase('Powering');
+    // The wind plant (13) starts powered, as in the live game.
+    assert.equal(await card('players', 13).count(), 0);
     await card('players', 4).click();
-    await card('players', 13).click();
     await done().click();
     await phase('Simulation complete');
     assert.match(await ownBoard().textContent(), /\$76/);
@@ -189,8 +190,9 @@ try {
     await page.goto(`${url}/?scenario=powering`);
     await button('Plan').click();
     await phase('Powering');
+    // The wind plant (13) starts powered, as in the live game.
+    assert.equal(await card('players', 13).count(), 0);
     await card('players', 4).click();
-    await card('players', 13).click();
     await done().click();
     await phase('Simulation complete');
     assert.match(await ownBoard().textContent(), /\$75/);

@@ -1391,7 +1391,7 @@ import {
     RoundPlan,
 } from 'powergrid-engine/src/planning';
 import { PhasePlan, PremoveCommand, canQueuePhases } from 'powergrid-engine/src/premoves';
-import { completedPhases } from '../util/round-plan';
+import { completedPhases, entriesAfterUndo, powerFreePlants } from '../util/round-plan';
 import Resources from './boards/Resources.vue';
 import ResupplyBadge from './boards/ResupplyBadge.vue';
 import { LogMove } from 'powergrid-engine/src/log';
@@ -2115,7 +2115,7 @@ export default class Game extends Vue {
         try {
             const base = this.roundPlan ? this.committedState! : this.G!;
             this.planningBase = copyState(base);
-            this.roundPlan = startRoundPlan(base, this.player!);
+            this.roundPlan = powerFreePlants(startRoundPlan(base, this.player!));
             this.planningError = '';
             this.showPlan();
         } catch (error) {
@@ -2140,7 +2140,7 @@ export default class Game extends Vue {
         this.roundPlan = replayRoundPlan(
             this.planningBase!,
             this.player!,
-            this.roundPlan.entries.slice(0, -1),
+            entriesAfterUndo(this.roundPlan.entries),
             this.roundPlan.startPhase
         );
         this.planningError = '';
@@ -3028,7 +3028,10 @@ export default class Game extends Vue {
 
         if (this.roundPlan) {
             try {
+                const entering = this.roundPlan.state.phase !== Phase.Bureaucracy;
                 this.roundPlan = planMove(this.roundPlan, move);
+                // Green plants start powered, as they do in the live game.
+                if (entering) this.roundPlan = powerFreePlants(this.roundPlan);
                 this.planningError = '';
                 this.showPlan();
             } catch (error) {

@@ -1,10 +1,18 @@
 import Calculator from '@/components/Calculator.vue';
 import Game from '@/components/Game.vue';
+import { entriesAfterUndo, powerFreePlants } from '@/util/round-plan';
 import { mount } from '@vue/test-utils';
 import { expect } from 'chai';
+import { MoveName, Phase, setup } from 'powergrid-engine';
+import { PowerPlantType } from 'powergrid-engine/src/gamestate';
 import de from '../../src/localization/de.json';
 import fr from '../../src/localization/fr.json';
 import { createTranslator } from '../../src/localization/runtime.js';
+const {
+    planMove,
+    startRoundPlan,
+}: typeof import('powergrid-engine/src/planning') = require('powergrid-engine/dist/src/planning');
+
 const options = (Game as any).options;
 
 describe('final ranking', () => {
@@ -76,5 +84,40 @@ describe('bid field', () => {
         (wrapper.vm as any).add();
         expect((wrapper.vm as any).text).to.equal('5');
         wrapper.destroy();
+    });
+});
+
+describe('round planner green plants', () => {
+    function planToPowering() {
+        const base = setup(3, { map: 'Germany', variant: 'recharged' }, 'green');
+        const me = base.players[0];
+        me.powerPlants = [
+            { number: 13, type: PowerPlantType.Wind, cost: 0, citiesPowered: 1 },
+            { number: 4, type: PowerPlantType.Coal, cost: 2, citiesPowered: 1, storage: 4 },
+        ];
+        me.coalCapacity = 4;
+        me.coalLeft = 2;
+        base.phase = Phase.Building;
+        let plan = startRoundPlan(base, 0);
+        plan = planMove(plan, { name: MoveName.Build, data: plan.state.players[0].availableMoves!.Build![0] });
+        const built = plan;
+        plan = powerFreePlants(planMove(plan, { name: MoveName.Pass, data: true }));
+        return { built, plan };
+    }
+
+    it('powers fuel-free plants on reaching Bureaucracy, leaving the others to the player', () => {
+        const { plan } = planToPowering();
+        expect(plan.state.phase).to.equal(Phase.Bureaucracy);
+        const used = plan.entries.filter((e) => e.move.name === MoveName.UsePowerPlant);
+        expect(used.map((e) => (e.move.data as any).powerPlant)).to.deep.equal([13]);
+        expect(plan.state.players[0].powerPlantsNotUsed).to.deep.equal([4]);
+    });
+
+    it('undoes the move that reached Bureaucracy together with the green plants it powered', () => {
+        const { built, plan } = planToPowering();
+        expect(entriesAfterUndo(plan.entries)).to.deep.equal(built.entries);
+        const coal = plan.state.players[0].availableMoves!.UsePowerPlant![0];
+        const fired = planMove(plan, { name: MoveName.UsePowerPlant, data: coal });
+        expect(entriesAfterUndo(fired.entries)).to.deep.equal(plan.entries);
     });
 });

@@ -2067,6 +2067,7 @@
     "Closing refreshes the board but does not cancel the submitted edit.": "Closing refreshes the board but does not cancel the submitted edit.",
     "Money is public: automatically pass when no resource or city can be bought. Always on.": "Money is public: automatically pass when no resource or city can be bought. Always on.",
     "Automatically pass when nothing is affordable in this phase. This may reveal hidden money. Publicly impossible actions are always skipped. Applies after the next move.": "Automatically pass when nothing is affordable in this phase. This may reveal hidden money. Publicly impossible actions are always skipped. Applies after the next move.",
+    "Draw pile information": "Draw pile information",
     "(Tied 1st)": "(Tied 1st)",
     "(Tied 2nd)": "(Tied 2nd)",
     "(Tied 3rd)": "(Tied 3rd)",
@@ -2084,5 +2085,7 @@
     "5th": "5th",
     "Tied 5th": "Tied 5th",
     "6th": "6th",
-    "Tied 6th": "Tied 6th"
+    "Tied 6th": "Tied 6th",
+    "The next card is an initial plant": "The next card is an initial plant",
+    "The next card is not an initial plant": "The next card is not an initial plant"
 }

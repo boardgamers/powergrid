@@ -2067,6 +2067,7 @@
     "Closing refreshes the board but does not cancel the submitted edit.": "La chiusura aggiorna il tabellone ma non annulla la modifica inviata.",
     "Money is public: automatically pass when no resource or city can be bought. Always on.": "Denaro pubblico: passa automaticamente se non puoi acquistare risorse o città. Sempre attivo.",
     "Automatically pass when nothing is affordable in this phase. This may reveal hidden money. Publicly impossible actions are always skipped. Applies after the next move.": "Passa automaticamente se non puoi permetterti nulla in questa fase. Può rivelare denaro nascosto. Le azioni pubblicamente impossibili vengono sempre saltate. Dal prossimo turno.",
+    "Draw pile information": "Informazioni sul mazzo",
     "(Tied 1st)": "(1° a pari merito)",
     "(Tied 2nd)": "(2° a pari merito)",
     "(Tied 3rd)": "(3° a pari merito)",
@@ -2084,5 +2085,7 @@
     "5th": "5°",
     "Tied 5th": "5° a pari merito",
     "6th": "6°",
-    "Tied 6th": "6° a pari merito"
+    "Tied 6th": "6° a pari merito",
+    "The next card is an initial plant": "La prossima carta è una centrale iniziale",
+    "The next card is not an initial plant": "La prossima carta non è una centrale iniziale"
 }

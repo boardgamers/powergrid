@@ -2067,6 +2067,7 @@
     "Closing refreshes the board but does not cancel the submitted edit.": "Το κλείσιμο ανανεώνει το ταμπλό αλλά δεν ακυρώνει την υποβληθείσα αλλαγή.",
     "Money is public: automatically pass when no resource or city can be bought. Always on.": "Φανερά χρήματα: αυτόματο πάσο αν δεν μπορεί να αγοραστεί πόρος ή πόλη. Πάντα ενεργό.",
     "Automatically pass when nothing is affordable in this phase. This may reveal hidden money. Publicly impossible actions are always skipped. Applies after the next move.": "Αυτόματο πάσο αν δεν αρκούν τα χρήματα σε αυτή τη φάση. Μπορεί να αποκαλύψει κρυφά χρήματα. Οι δημόσια αδύνατες ενέργειες παραλείπονται πάντα. Μετά την επόμενη κίνηση.",
+    "Draw pile information": "Πληροφορίες για τη στοίβα",
     "(Tied 1st)": "(ισοπαλία 1ος)",
     "(Tied 2nd)": "(ισοπαλία 2ος)",
     "(Tied 3rd)": "(ισοπαλία 3ος)",
@@ -2084,5 +2085,7 @@
     "5th": "5ος",
     "Tied 5th": "ισοπαλία 5ος",
     "6th": "6ος",
-    "Tied 6th": "ισοπαλία 6ος"
+    "Tied 6th": "ισοπαλία 6ος",
+    "The next card is an initial plant": "Η επόμενη κάρτα είναι αρχικό εργοστάσιο",
+    "The next card is not an initial plant": "Η επόμενη κάρτα δεν είναι αρχικό εργοστάσιο"
 }

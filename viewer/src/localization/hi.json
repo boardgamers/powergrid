@@ -2067,6 +2067,7 @@
     "Closing refreshes the board but does not cancel the submitted edit.": "बंद करने से बोर्ड रीफ़्रेश होता है, लेकिन भेजा गया बदलाव रद्द नहीं होता।",
     "Money is public: automatically pass when no resource or city can be bought. Always on.": "पैसा सार्वजनिक है: कोई संसाधन या शहर न खरीद पाने पर अपने-आप पास। हमेशा चालू।",
     "Automatically pass when nothing is affordable in this phase. This may reveal hidden money. Publicly impossible actions are always skipped. Applies after the next move.": "इस चरण में कुछ भी खरीदने के पैसे न हों तो अपने-आप पास। इससे छिपे पैसे का पता चल सकता है। सार्वजनिक रूप से असंभव कार्य हमेशा छोड़ दिए जाते हैं। अगली चाल के बाद लागू।",
+    "Draw pile information": "गड्डी की जानकारी",
     "(Tied 1st)": "(संयुक्त पहला)",
     "(Tied 2nd)": "(संयुक्त दूसरा)",
     "(Tied 3rd)": "(संयुक्त तीसरा)",
@@ -2084,5 +2085,7 @@
     "5th": "5वाँ",
     "Tied 5th": "संयुक्त 5वाँ",
     "6th": "6वाँ",
-    "Tied 6th": "संयुक्त 6वाँ"
+    "Tied 6th": "संयुक्त 6वाँ",
+    "The next card is an initial plant": "अगला कार्ड एक प्रारंभिक संयंत्र है",
+    "The next card is not an initial plant": "अगला कार्ड प्रारंभिक संयंत्र नहीं है"
 }

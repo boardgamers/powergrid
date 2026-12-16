@@ -184,6 +184,49 @@
                     >
                         {{ G.cardsLeft }}
                     </text>
+                    <!-- A tap target for touch screens, which never show the card's tooltip:
+                         whether the next card is an initial plant (Recharged's darker card back). -->
+                    <g
+                        v-if="G.options.variant == 'recharged'"
+                        class="deck-info-button"
+                        data-deck-info
+                        role="button"
+                        tabindex="0"
+                        aria-label="Draw pile information"
+                        :aria-expanded="deckInfoOpen ? 'true' : 'false'"
+                        :transform="`translate(${95 + G.cardsLeft / 5}, ${38 - G.cardsLeft / 10})`"
+                        @click="deckInfoOpen = !deckInfoOpen"
+                        @keydown.enter.prevent="deckInfoOpen = !deckInfoOpen"
+                        @keydown.space.prevent="deckInfoOpen = !deckInfoOpen"
+                    >
+                        <circle r="16" fill="transparent" />
+                        <circle r="8" fill="white" stroke="black" stroke-width="1.5" />
+                        <text
+                            text-anchor="middle"
+                            dominant-baseline="central"
+                            font-size="12"
+                            font-weight="700"
+                            font-family="serif"
+                            fill="black"
+                            translate="no"
+                        >
+                            i
+                        </text>
+                    </g>
+                    <foreignObject
+                        v-if="deckInfoOpen && G.options.variant == 'recharged'"
+                        x="0"
+                        y="18"
+                        width="130"
+                        height="60"
+                        @click="deckInfoOpen = false"
+                    >
+                        <div xmlns="http://www.w3.org/1999/xhtml" class="deck-info">
+                            <div>{{ G.cardsLeft }} cards left</div>
+                            <div v-if="G.nextCardWeak">The next card is an initial plant</div>
+                            <div v-else>The next card is not an initial plant</div>
+                        </div>
+                    </foreignObject>
                 </template>
             </g>
 
@@ -1866,6 +1909,8 @@ export default class Game extends Vue {
     // without any server call (the platform's saved state IS the turn start).
     editingBid: string | null = null;
     replacementBid = 0;
+    // The draw pile's information panel, opened from its (i) button.
+    deckInfoOpen = false;
     get revisableBid(): string | undefined {
         return !this.analysisMoneyPending &&
             this.analysisMoneyTarget === null &&
@@ -4959,6 +5004,26 @@ text {
 </style>
 
 <style>
+/* The draw pile's (i) button and the panel it opens over the pile. */
+.deck-info-button {
+    cursor: pointer;
+}
+.deck-info-button:focus-visible {
+    outline: 2px solid black;
+}
+.deck-info {
+    box-sizing: border-box;
+    height: 100%;
+    padding: 4px 6px;
+    border: 1.5px solid black;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.95);
+    color: black;
+    font-family: Arial, sans-serif;
+    font-size: 12px;
+    line-height: 1.3;
+    cursor: pointer;
+}
 /* Your house skin button and its picker (the same look as the board options beside them). */
 .house-look-button {
     cursor: pointer;

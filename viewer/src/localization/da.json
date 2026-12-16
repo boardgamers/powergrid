@@ -2067,6 +2067,7 @@
     "Closing refreshes the board but does not cancel the submitted edit.": "Når du lukker, opdateres brættet, men den indsendte ændring annulleres ikke.",
     "Money is public: automatically pass when no resource or city can be bought. Always on.": "Offentlige penge: automatisk pas, når ingen ressource eller by kan købes. Altid slået til.",
     "Automatically pass when nothing is affordable in this phase. This may reveal hidden money. Publicly impossible actions are always skipped. Applies after the next move.": "Automatisk pas, når intet kan betales i denne fase. Det kan afsløre skjulte penge. Offentligt umulige handlinger springes altid over. Efter næste træk.",
+    "Draw pile information": "Oplysninger om trækbunken",
     "(Tied 1st)": "(delt 1.)",
     "(Tied 2nd)": "(delt 2.)",
     "(Tied 3rd)": "(delt 3.)",
@@ -2084,5 +2085,7 @@
     "5th": "5.",
     "Tied 5th": "delt 5.",
     "6th": "6.",
-    "Tied 6th": "delt 6."
+    "Tied 6th": "delt 6.",
+    "The next card is an initial plant": "Næste kort er et startværk",
+    "The next card is not an initial plant": "Næste kort er ikke et startværk"
 }

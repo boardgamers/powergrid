@@ -2067,6 +2067,7 @@
     "Closing refreshes the board but does not cancel the submitted edit.": "Zamknięcie odświeża planszę, ale nie anuluje wysłanej zmiany.",
     "Money is public: automatically pass when no resource or city can be bought. Always on.": "Jawne pieniądze: automatyczny pas, gdy nie można kupić zasobu ani miasta. Zawsze włączone.",
     "Automatically pass when nothing is affordable in this phase. This may reveal hidden money. Publicly impossible actions are always skipped. Applies after the next move.": "Automatyczny pas, gdy w tej fazie na nic nie stać. Może ujawnić ukryte pieniądze. Publicznie niemożliwe akcje są zawsze pomijane. Po następnym ruchu.",
+    "Draw pile information": "Informacje o talii",
     "(Tied 1st)": "(ex aequo 1.)",
     "(Tied 2nd)": "(ex aequo 2.)",
     "(Tied 3rd)": "(ex aequo 3.)",
@@ -2084,5 +2085,7 @@
     "5th": "5.",
     "Tied 5th": "ex aequo 5.",
     "6th": "6.",
-    "Tied 6th": "ex aequo 6."
+    "Tied 6th": "ex aequo 6.",
+    "The next card is an initial plant": "Następna karta to początkowa elektrownia",
+    "The next card is not an initial plant": "Następna karta nie jest początkową elektrownią"
 }

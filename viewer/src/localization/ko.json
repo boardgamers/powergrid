@@ -2067,6 +2067,7 @@
     "Closing refreshes the board but does not cancel the submitted edit.": "닫으면 보드가 새로고침되지만 제출한 수정은 취소되지 않습니다.",
     "Money is public: automatically pass when no resource or city can be bought. Always on.": "자금 공개: 자원이나 도시를 구매할 수 없으면 자동 패스합니다. 항상 켜짐.",
     "Automatically pass when nothing is affordable in this phase. This may reveal hidden money. Publicly impossible actions are always skipped. Applies after the next move.": "이 단계에서 아무것도 살 돈이 없으면 자동 패스합니다. 숨겨진 자금이 드러날 수 있습니다. 공개 정보상 불가능한 행동은 항상 건너뜁니다. 다음 행동 후 적용됩니다.",
+    "Draw pile information": "카드 더미 정보",
     "(Tied 1st)": "(공동 1위)",
     "(Tied 2nd)": "(공동 2위)",
     "(Tied 3rd)": "(공동 3위)",
@@ -2084,5 +2085,7 @@
     "5th": "5위",
     "Tied 5th": "공동 5위",
     "6th": "6위",
-    "Tied 6th": "공동 6위"
+    "Tied 6th": "공동 6위",
+    "The next card is an initial plant": "다음 카드는 초기 발전소입니다",
+    "The next card is not an initial plant": "다음 카드는 초기 발전소가 아닙니다"
 }

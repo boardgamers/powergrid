@@ -3,6 +3,15 @@
         <div class="planner-header" :class="{ planning: hasPlanPanel }">
             <div class="statusBar">
                 <span class="status-message" :title="getStatusMessage()">{{ getStatusMessage() }}</span>
+                <div
+                    v-if="stepCardNotice"
+                    class="step-card-notice"
+                    data-step-card-notice
+                    role="status"
+                    @click="stepCardNotice = null"
+                >
+                    {{ stepCardNotice }}
+                </div>
             </div>
             <RoundPlanner
                 v-if="!tutorialMove && !paused && hasPlanPanel"
@@ -1369,7 +1378,12 @@ import { playerOrderForDisplay } from '../util/player-order';
 import { freePlantMoves, canAutoFinishPowering, poweredCities } from '../util/powering';
 import { bidRevision, canReopenPowering } from 'powergrid-engine/src/choice-revisions';
 import { alpineCitiesOwned, alpineEligible, availableMoves, canStoreFuel } from 'powergrid-engine/src/available-moves';
-import { powerIncome, updatePlayerCapacity } from 'powergrid-engine/src/engine';
+import {
+    MIDDLE_EAST_STEP3_CARD_FIRST,
+    MIDDLE_EAST_STEP3_CARD_SECOND,
+    powerIncome,
+    updatePlayerCapacity,
+} from 'powergrid-engine/src/engine';
 import { inactiveMapNetwork } from '../util/inactive-map';
 import { desktopBoardLayout, PLAYER_SETTING_ROW_HEIGHT } from '../util/board-layout';
 import { measureBoardBox } from '../util/measure-board';
@@ -1443,6 +1457,8 @@ const HOUSE_LEGEND_POSITION: Record<string, [number, number]> = {
 };
 
 const slotRef = (name: string) => `slot${name[0].toUpperCase()}${name.slice(1)}`;
+// How long a Middle East Step 3 card notice stays up, unless tapped away first.
+const STEP_CARD_NOTICE_MS = 8000;
 const round = (n: number, digits = 2) => Number(n.toFixed(digits));
 let nextGeographyClipId = 0;
 
@@ -1721,6 +1737,28 @@ export default class Game extends Vue {
     // Reactive on purpose: `_futureState` is not, and the money gate has to
     // re-evaluate as the replay scrubber steps through the game.
     gameIsOver = false;
+
+    // Middle East: the Step 3 card's two draws, shown under the status bar for a few
+    // seconds as they happen (#183). Counted, so a refresh, the replay or an undo that
+    // brings the same draw back never shows it again.
+    stepCardNotice: string | null = null;
+    private stepCardDrawsSeen: number | null = null;
+    private stepCardNoticeTimer: ReturnType<typeof setTimeout> | null = null;
+
+    private noticeStepCardDraws(state: GameState) {
+        const draws = state.log.filter(
+            (item) =>
+                item.type == 'event' &&
+                (item.event == MIDDLE_EAST_STEP3_CARD_FIRST || item.event == MIDDLE_EAST_STEP3_CARD_SECOND)
+        );
+        if (this.stepCardDrawsSeen !== null && draws.length > this.stepCardDrawsSeen) {
+            const last = draws[draws.length - 1];
+            this.stepCardNotice = last.type == 'event' ? last.event : null;
+            if (this.stepCardNoticeTimer) clearTimeout(this.stepCardNoticeTimer);
+            this.stepCardNoticeTimer = setTimeout(() => (this.stepCardNotice = null), STEP_CARD_NOTICE_MS);
+        }
+        this.stepCardDrawsSeen = Math.max(this.stepCardDrawsSeen ?? 0, draws.length);
+    }
 
     @Provide()
     communicator: EventEmitter = new EventEmitter();
@@ -2256,6 +2294,9 @@ export default class Game extends Vue {
         // must not dereference it.
         if (replaceState && state && ended(state)) {
             this.gameIsOver = true;
+        }
+        if (replaceState && state && !this.tutorialMove) {
+            this.noticeStepCardDraws(state);
         }
 
         // if player is selecting resources, keep the state
@@ -4599,6 +4640,27 @@ ul {
     top: 0;
     z-index: 10;
     flex-shrink: 0;
+}
+/* Middle East's Step 3 card draws: centred just under the status bar, which stays on
+   screen, so it is seen wherever the board is scrolled. A tap dismisses it. */
+.step-card-notice {
+    position: absolute;
+    top: calc(100% + 12px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(560px, calc(100% - 24px));
+    box-sizing: border-box;
+    padding: 10px 16px;
+    border: 2px solid #f0c419;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.88);
+    color: #fff;
+    font-size: 16px;
+    line-height: 1.35;
+    text-align: center;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
 }
 
 .status-message {

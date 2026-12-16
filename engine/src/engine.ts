@@ -2382,6 +2382,13 @@ export function scores(G: GameState): number[] {
 // queue never enters a saved state or a scenario snapshot.
 const publicReplayDraws = new WeakMap<GameState, PowerPlant[]>();
 
+// Middle East (options.middleEastStep3Card): the two draws of the Step 3 card, as logged. The
+// viewer also shows them under its status bar; the table chat still announces step changes only.
+export const MIDDLE_EAST_STEP3_CARD_FIRST =
+    'The Step 3 card is drawn for the first time: it goes back under the shuffled stack. Step 2 will begin next phase.';
+export const MIDDLE_EAST_STEP3_CARD_SECOND =
+    'The Step 3 card is drawn for the second time: the stack is shuffled. Step 3 will begin next phase.';
+
 // The third argument is retained for callers that previously opted into public
 // draws. All secret-seed reconstructions now use that path.
 export function reconstructState(gameState: GameState, to?: number, _forcePublicDraws = false): GameState {
@@ -2636,16 +2643,16 @@ export function addPowerPlant(G: GameState): void {
                 G.powerPlantsDeck = shuffle(G.powerPlantsDeck, G.seed + ':middle-east-step-3');
                 G.powerPlantsDeck.push(powerPlant);
                 G.middleEastStep2Next = true;
-                G.log.push({
-                    type: 'event',
-                    event: 'The Step 3 card is drawn for the first time: it goes back under the shuffled stack. Step 2 will begin next phase.',
-                });
+                G.log.push({ type: 'event', event: MIDDLE_EAST_STEP3_CARD_FIRST });
                 addPowerPlant(G);
                 return;
             }
 
             // The second time: Step 3 begins at the start of the next phase, as on every map.
+            // Said out loud: in the auction the card otherwise just appears in the market,
+            // and at the start of Step 2 it can come up between the two removals (#183).
             G.powerPlantsDeck = shuffle(G.powerPlantsDeck, G.seed);
+            G.log.push({ type: 'event', event: MIDDLE_EAST_STEP3_CARD_SECOND });
             if (G.phase != Phase.Auction) {
                 const powerPlantDiscarded = G.actualMarket.shift();
                 G.log.push({

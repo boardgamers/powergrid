@@ -2384,7 +2384,13 @@ const publicReplayDraws = new WeakMap<GameState, PowerPlant[]>();
 
 // The third argument is retained for callers that previously opted into public
 // draws. All secret-seed reconstructions now use that path.
-export function reconstructState(gameState: GameState, to?: number, _forcePublicDraws = false): GameState {
+export function reconstructState(
+    gameState: GameState,
+    to?: number,
+    _forcePublicDraws = false,
+    // Called with the replayed state after each move, for statistics gathered along the way.
+    afterMove?: (G: GameState) => void
+): GameState {
     const initialState = getBaseState(gameState);
     const G = cloneDeep(initialState);
 
@@ -2462,6 +2468,7 @@ export function reconstructState(gameState: GameState, to?: number, _forcePublic
 
             case 'move': {
                 move(G, item.move, item.player);
+                afterMove?.(G);
                 break;
             }
         }

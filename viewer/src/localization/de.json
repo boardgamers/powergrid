@@ -2087,5 +2087,9 @@
     "6th": "6.",
     "Tied 6th": "geteilter 6.",
     "The next card is an initial plant": "Die nächste Karte ist ein Anfangskraftwerk",
-    "The next card is not an initial plant": "Die nächste Karte ist kein Anfangskraftwerk"
+    "The next card is not an initial plant": "Die nächste Karte ist kein Anfangskraftwerk",
+    "Plants Bought": "Gekaufte Kraftwerke",
+    "Revenue Share": "Einnahmenanteil",
+    "Return on Plant Spend": "Rendite auf Kraftwerks- und Rohstoffausgaben",
+    "Average Turn Order": "Durchschnittliche Spielerreihenfolge"
 }

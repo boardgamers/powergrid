@@ -2087,5 +2087,9 @@
     "6th": "6-й",
     "Tied 6th": "6-й, ничья",
     "The next card is an initial plant": "Следующая карта — начальная электростанция",
-    "The next card is not an initial plant": "Следующая карта — не начальная электростанция"
+    "The next card is not an initial plant": "Следующая карта — не начальная электростанция",
+    "Plants Bought": "Куплено электростанций",
+    "Revenue Share": "Доля дохода",
+    "Return on Plant Spend": "Отдача от затрат на станции и ресурсы",
+    "Average Turn Order": "Средний порядок хода"
 }

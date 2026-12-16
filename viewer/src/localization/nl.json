@@ -2087,5 +2087,9 @@
     "6th": "6e",
     "Tied 6th": "gedeelde 6e",
     "The next card is an initial plant": "De volgende kaart is een begincentrale",
-    "The next card is not an initial plant": "De volgende kaart is geen begincentrale"
+    "The next card is not an initial plant": "De volgende kaart is geen begincentrale",
+    "Plants Bought": "Gekochte centrales",
+    "Revenue Share": "Aandeel inkomsten",
+    "Return on Plant Spend": "Rendement op uitgaven aan centrales en grondstoffen",
+    "Average Turn Order": "Gemiddelde spelersvolgorde"
 }

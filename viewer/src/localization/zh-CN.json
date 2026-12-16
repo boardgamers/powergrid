@@ -2087,5 +2087,9 @@
     "6th": "第6",
     "Tied 6th": "并列第6",
     "The next card is an initial plant": "下一张牌是初始电厂",
-    "The next card is not an initial plant": "下一张牌不是初始电厂"
+    "The next card is not an initial plant": "下一张牌不是初始电厂",
+    "Plants Bought": "购买电厂数",
+    "Revenue Share": "收入占比",
+    "Return on Plant Spend": "电厂与燃料支出回报",
+    "Average Turn Order": "平均回合顺序"
 }

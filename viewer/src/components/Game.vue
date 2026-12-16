@@ -1406,6 +1406,7 @@ import {
 } from 'powergrid-engine/src/gamestate';
 import { City, maps, mapsRecharged } from 'powergrid-engine/src/maps';
 import { formatDuration } from '../util/time';
+import { replayStats, returnOnPlantSpend, revenueShare, ReplayStats } from '../util/game-stats';
 import { HolidayDecorations, inHolidaySeason, nextHolidaySetting } from '../util/holiday';
 import {
     HOUSE_EFFECT_NAMES,
@@ -1792,6 +1793,8 @@ export default class Game extends Vue {
 
     endScoreVisible = false;
     spendingVisible = false;
+    // Plants bought and average turn order per seat, from one replay of the finished game (Game Stats table).
+    gameReplayStats: { logLength: number; stats: ReplayStats | null } | null = null;
     rulesVisible = false;
 
     totalBid: number = 0;
@@ -3709,10 +3712,20 @@ export default class Game extends Vue {
         return tied ? `Tied ${ordinal}` : ordinal;
     }
 
+    // Plants bought and the turn order are not kept in the state, so they take a replay:
+    // only when the table is opened.
+    @Watch('spendingVisible')
+    onSpendingVisible(visible: boolean) {
+        if (!visible || !this.G || this.gameReplayStats?.logLength === this.G.log.length) return;
+        this.gameReplayStats = { logLength: this.G.log.length, stats: replayStats(this.G) };
+    }
+
     // Rows of the end-of-game Spending table, in display order.
     get spendingRows(): { label: string; value: (player: Player) => string | number }[] {
         return [
             { label: 'Income', value: (p) => p.totalIncome },
+            // Each player's share of all the income paid out over the game.
+            { label: 'Revenue Share', value: (p) => revenueShare(this.G!, p) },
             { label: 'Spending: Cities', value: (p) => p.totalSpentCities },
             { label: 'Spending: Connections', value: (p) => p.totalSpentConnections },
             {
@@ -3725,7 +3738,15 @@ export default class Game extends Vue {
                         : '-',
             },
             { label: 'Spending: Plants', value: (p) => p.totalSpentPlants },
+            { label: 'Plants Bought', value: (p) => this.gameReplayStats?.stats?.plantsBought[p.id] ?? '-' },
             { label: 'Spending: Resources', value: (p) => p.totalSpentResources },
+            // Income over the game for each dollar spent on plants and fuel.
+            { label: 'Return on Plant Spend', value: (p) => returnOnPlantSpend(p) },
+            {
+                // 1 is the leader's seat, up to the number of players.
+                label: 'Average Turn Order',
+                value: (p) => this.gameReplayStats?.stats?.averageTurnOrder[p.id].toFixed(1) ?? '-',
+            },
             // Every clock is stopped once the game ends, so the banked total is final.
             { label: 'Time Used', value: (p) => formatDuration(playerTimeUsed(p)) },
         ];

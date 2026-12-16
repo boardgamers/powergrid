@@ -121,3 +121,38 @@ describe('round planner green plants', () => {
         expect(entriesAfterUndo(fired.entries)).to.deep.equal(plan.entries);
     });
 });
+
+describe('game stats', () => {
+    // A finished 3-player Russia game, 14 rounds.
+    const state: any = require('../../../engine/src/fixtures/RussiaStep3.json');
+    const { replayStats, revenueShare, returnOnPlantSpend } = require('@/util/game-stats');
+    const stats = replayStats(state);
+
+    it('counts every plant won at auction', () => {
+        const wins = state.log.filter((i: any) => i.type === 'event' && / wins the bid and pays /.test(i.event));
+        expect(stats.plantsBought.reduce((a: number, b: number) => a + b, 0)).to.equal(wins.length);
+        state.players.forEach((p: any, i: number) =>
+            expect(stats.plantsBought[i]).to.be.at.least(p.powerPlants.length)
+        );
+    });
+
+    it('splits the income into shares and relates it to plant and fuel spending', () => {
+        const shares = state.players.map((p: any) => parseInt(revenueShare(state, p)));
+        expect(Math.abs(shares.reduce((a: number, b: number) => a + b, 0) - 100)).to.be.at.most(2);
+        const p = state.players[0];
+        expect(returnOnPlantSpend(p)).to.equal(
+            (p.totalIncome / (p.totalSpentPlants + p.totalSpentResources)).toFixed(2) + '×'
+        );
+    });
+
+    it('gets the same numbers from the public state the viewer receives', () => {
+        const { stripSecret } = require('powergrid-engine/dist/index.js');
+        expect(replayStats(JSON.parse(JSON.stringify(stripSecret(state))))).to.deep.equal(stats);
+    });
+
+    it('averages each seat’s place in turn order over every round', () => {
+        expect(stats.averageTurnOrder).to.have.length(3);
+        stats.averageTurnOrder.forEach((a: number) => expect(a).to.be.within(1, 3));
+        expect(stats.averageTurnOrder.reduce((a: number, b: number) => a + b, 0)).to.be.closeTo(6, 1e-9);
+    });
+});

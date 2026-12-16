@@ -2087,5 +2087,9 @@
     "6th": "第6名",
     "Tied 6th": "並列第6名",
     "The next card is an initial plant": "下一張卡是初始電廠",
-    "The next card is not an initial plant": "下一張卡不是初始電廠"
+    "The next card is not an initial plant": "下一張卡不是初始電廠",
+    "Plants Bought": "購買電廠數",
+    "Revenue Share": "收入占比",
+    "Return on Plant Spend": "電廠與燃料支出回報",
+    "Average Turn Order": "平均回合順序"
 }

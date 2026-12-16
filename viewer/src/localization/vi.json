@@ -2087,5 +2087,9 @@
     "6th": "thứ 6",
     "Tied 6th": "đồng hạng thứ 6",
     "The next card is an initial plant": "Lá tiếp theo là một nhà máy khởi đầu",
-    "The next card is not an initial plant": "Lá tiếp theo không phải nhà máy khởi đầu"
+    "The next card is not an initial plant": "Lá tiếp theo không phải nhà máy khởi đầu",
+    "Plants Bought": "Số nhà máy đã mua",
+    "Revenue Share": "Tỷ lệ doanh thu",
+    "Return on Plant Spend": "Lợi nhuận trên chi phí nhà máy và nhiên liệu",
+    "Average Turn Order": "Thứ tự lượt trung bình"
 }

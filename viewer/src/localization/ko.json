@@ -2087,5 +2087,9 @@
     "6th": "6위",
     "Tied 6th": "공동 6위",
     "The next card is an initial plant": "다음 카드는 초기 발전소입니다",
-    "The next card is not an initial plant": "다음 카드는 초기 발전소가 아닙니다"
+    "The next card is not an initial plant": "다음 카드는 초기 발전소가 아닙니다",
+    "Plants Bought": "구매한 발전소",
+    "Revenue Share": "수입 점유율",
+    "Return on Plant Spend": "발전소·연료 지출 대비 수익",
+    "Average Turn Order": "평균 턴 순서"
 }

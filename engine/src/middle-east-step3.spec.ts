@@ -1,7 +1,16 @@
 import { expect } from 'chai';
 import 'mocha';
 import * as wrapper from '../wrapper';
-import { addPowerPlant, getPowerPlant, reconstructionOptions, reconstructState, setup } from './engine';
+import {
+    addPowerPlant,
+    getPowerPlant,
+    MIDDLE_EAST_STEP3_CARD_FIRST,
+    MIDDLE_EAST_STEP3_CARD_SECOND,
+    reconstructionOptions,
+    reconstructState,
+    setup,
+} from './engine';
+import MiddleEast20261215 from './fixtures/MiddleEast20261215.json';
 import MiddleEastStep3Card from './fixtures/MiddleEastStep3Card.json';
 import { GameOptions, GameState, Phase, PowerPlantType } from './gamestate';
 import { Move, MoveName } from './move';
@@ -148,4 +157,51 @@ describe('Middle East Step 3 card (#183)', () => {
             STEP_3
         );
     });
+
+    it('both draws are logged, the second one too while the card waits in the auction', () => {
+        const G = lastPlayerIn(Phase.Auction, 1);
+        G.actualMarket.shift();
+        addPowerPlant(G);
+        expect(eventsOf(G).filter((e) => e == MIDDLE_EAST_STEP3_CARD_FIRST)).to.have.lengthOf(1);
+        expect(eventsOf(G)).to.not.include(MIDDLE_EAST_STEP3_CARD_SECOND);
+
+        const second = lastPlayerIn(Phase.Auction, 2);
+        second.actualMarket.shift();
+        addPowerPlant(second);
+        expect(numbers(second.futureMarket)).to.include(STEP_3);
+        expect(eventsOf(second).filter((e) => e == MIDDLE_EAST_STEP3_CARD_SECOND)).to.have.lengthOf(1);
+        // The table chat keeps announcing step changes only (step-messages.spec.ts).
+        expect(wrapper.messages(second).messages).to.deep.equal([]);
+    });
+
+    // Eric and Elliot's Dec 15 game (MiddleEast20261215), 6 players, under the rule. The pile
+    // above the card ran out in the last Step 1 auction, so the card came up again at the start of
+    // Step 2, between its two removals, and Step 3 followed at once. Only the log was silent.
+    it("Eric and Elliot's game: the second draw is now in the log, and nothing else changes", () => {
+        const game = MiddleEast20261215 as unknown as GameState;
+        expect(game.options.middleEastStep3Card).to.equal(true);
+        const replayed = reconstructState(game, game.log.length);
+
+        const second = replayed.log.findIndex((l) => l.type == 'event' && l.event == MIDDLE_EAST_STEP3_CARD_SECOND);
+        expect(second).to.be.greaterThan(0);
+        const around = replayed.log.slice(second - 2, second + 4).map((l) => (l.type == 'event' ? l.event : 'move'));
+        expect(around).to.deep.equal([
+            'Starting Step 2, discarding the two smallest power plants.',
+            'Power Plant 20 discarded to start step 2.',
+            MIDDLE_EAST_STEP3_CARD_SECOND,
+            'Power Plant 31 discarded to start step 2.',
+            'Power Plant 38 drawn from the deck.',
+            'Starting Step 3, Power Plant 36 discarded.',
+        ]);
+
+        // Without that one line, the replay is the game exactly as it was played.
+        expect(replayed.log.filter((_, i) => i != second)).to.deep.equal(game.log);
+        expect(numbers(replayed.actualMarket)).to.deep.equal(numbers(game.actualMarket));
+        expect(replayed.step).to.equal(game.step);
+        expect(eventsOf(replayed).filter((e) => e == MIDDLE_EAST_STEP3_CARD_FIRST)).to.have.lengthOf(1);
+    });
 });
+
+function eventsOf(G: GameState): string[] {
+    return G.log.map((l) => (l.type == 'event' ? l.event : '')).filter((e) => e);
+}

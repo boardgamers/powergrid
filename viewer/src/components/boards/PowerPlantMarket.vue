@@ -3,7 +3,12 @@
         <!-- Desktop keeps room for the auction and bid controls throughout the
              round, including before they appear and after the market shrinks. -->
         <g v-if="reserveLayout" visibility="hidden" aria-hidden="true" pointer-events="none">
-            <rect x="160" y="0" :width="actualMarketWidth + 125 - 160" :height="80 + futureMarketRows * 50" />
+            <rect
+                x="160"
+                y="0"
+                :width="actualMarketWidth + 125 - 160"
+                :height="Math.max(144, 80 + futureMarketRows * 50)"
+            />
             <text :x="actualMarketWidth" y="14" font-weight="600">Current Auction</text>
             <text x="165" y="80" font-weight="600">Future Market</text>
         </g>

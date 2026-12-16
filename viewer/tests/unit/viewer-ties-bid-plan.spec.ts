@@ -1,4 +1,6 @@
+import Calculator from '@/components/Calculator.vue';
 import Game from '@/components/Game.vue';
+import { mount } from '@vue/test-utils';
 import { expect } from 'chai';
 import de from '../../src/localization/de.json';
 import fr from '../../src/localization/fr.json';
@@ -45,5 +47,34 @@ describe('final ranking', () => {
         expect(t.translate('(Bid: $13)')).to.equal('(Gebot: $13)');
         expect(t.translate('Tied 4th')).to.equal('geteilter 4.');
         expect(createTranslator({ fr }, 'fr').translate('(4th)')).to.equal('(4e)');
+    });
+});
+
+describe('bid field', () => {
+    it('sends a typed bid and refuses one below the minimum or above the money', async () => {
+        const wrapper = mount(Calculator, { propsData: { minValue: 5, maxValue: 30 } });
+        const input = wrapper.find('input');
+        for (const [text, sent] of [
+            ['4', false],
+            ['31', false],
+            ['', false],
+            ['1x', false],
+            ['12', true],
+        ] as const) {
+            input.setValue(text);
+            await wrapper.vm.$nextTick();
+            expect(input.classes('invalid'), text).to.equal(!sent);
+            await input.trigger('keydown.enter');
+        }
+        expect(wrapper.emitted('bid')).to.deep.equal([[12]]);
+        wrapper.destroy();
+    });
+
+    it('steps a typed bid with the arrows, back into the legal range', async () => {
+        const wrapper = mount(Calculator, { propsData: { minValue: 5, maxValue: 30 } });
+        wrapper.find('input').setValue('3');
+        (wrapper.vm as any).add();
+        expect((wrapper.vm as any).text).to.equal('5');
+        wrapper.destroy();
     });
 });

@@ -1,7 +1,8 @@
 import { expect } from 'chai';
 import 'mocha';
+import seedrandom from 'seedrandom';
 import { createAnalysisScenario } from './analysis';
-import { ended, moveAI, setup } from './engine';
+import { ended, moveAI, reconstructState, setup, stripSecret } from './engine';
 import { GameState } from './gamestate';
 import { maps } from './maps';
 const clone = (s: GameState): GameState => JSON.parse(JSON.stringify(s));
@@ -71,4 +72,36 @@ describe('analysis information boundaries', () => {
         expect(own.automation).to.equal(undefined);
         expect(createAnalysisScenario(s, { seed: 'another' }).powerPlantsDeck).not.to.deep.equal(own.powerPlantsDeck);
     });
+});
+
+describe('public replay of shuffled decks', function () {
+    this.timeout(120000);
+    // A sampled deck's size varies with the deal, so the replay must not size it from a placeholder deal.
+    for (const deck of ['shuffled', 'shuffledUnique'] as const)
+        it(`China ${deck} replays with the real deck size through Step 3`, () => {
+            const random = Math.random;
+            Math.random = seedrandom('china-' + deck);
+            try {
+                for (const seed of ['a', 'b']) {
+                    let live = setup(
+                        3,
+                        { map: 'China', variant: 'original', fastBid: true, powerPlantDeck: deck },
+                        seed
+                    );
+                    for (let step = 0; step < 700 && !ended(live); step++) {
+                        if (step % 20 === 19) {
+                            const replay = reconstructState(clone(stripSecret(live, 0)));
+                            expect(replay.cardsLeft).to.equal(live.cardsLeft);
+                            expect(replay.actualMarket.map((p) => p.number)).to.deep.equal(
+                                live.actualMarket.map((p) => p.number)
+                            );
+                            createAnalysisScenario(live, { player: 0, seed: 'branch' });
+                        }
+                        live = moveAI(live, live.currentPlayers[0]);
+                    }
+                }
+            } finally {
+                Math.random = random;
+            }
+        });
 });

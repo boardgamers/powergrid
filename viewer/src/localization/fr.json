@@ -2093,6 +2093,7 @@
     "The next card is not an initial plant": "La prochaine carte n'est pas une centrale initiale",
     "Bottom of the deck": "Sous la pioche",
     "Top of this group first; the last card is the very bottom.": "Le haut de ce groupe d'abord ; la dernière carte est tout en dessous.",
+    "The deck was shuffled for Step 3, so these are still in it, shown in plant order.": "La pioche a été mélangée pour l'étape 3 : ces centrales y sont toujours, affichées par numéro.",
     "Plan fuel, cities and powering for this round": "Prévoir le combustible, la construction et la production de cette manche",
     "Power": "Alimenter",
     "Double Power": "Double alimentation",

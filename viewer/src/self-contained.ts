@@ -147,6 +147,20 @@ function launchSelfContained(selector = '#app') {
         }
     }
 
+    // Dev: ?autoplay=step3 lets every seat play by bot until Step 3 begins, to see the draw pile then.
+    if (params.get('autoplay') === 'step3') {
+        for (let n = 0; n < 20000 && !engineEnded(gameState) && gameState.step < 3; n++) {
+            const idx = gameState.players.findIndex((p) => p.availableMoves);
+            if (idx < 0) break;
+            try {
+                gameState = engineMoveAI(gameState, idx);
+            } catch (e) {
+                console.warn('autoplay stopped:', e);
+                break;
+            }
+        }
+    }
+
     // Dev: ?autoplay=fuel lets every seat play by bot until this seat, in round 2 or later, still has fuel to
     // buy, to try the fuel premoves.
     if (params.get('autoplay') === 'fuel') {

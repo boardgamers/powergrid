@@ -2093,6 +2093,7 @@
     "The next card is not an initial plant": "A próxima carta não é uma usina inicial",
     "Bottom of the deck": "No fundo do baralho",
     "Top of this group first; the last card is the very bottom.": "Primeiro a carta de cima do grupo; a última é a do fundo.",
+    "The deck was shuffled for Step 3, so these are still in it, shown in plant order.": "O baralho foi embaralhado para a Etapa 3, então estas ainda estão nele, na ordem das usinas.",
     "Plan fuel, cities and powering for this round": "Planeje combustível, cidades e abastecimento para esta rodada",
     "Power": "Abastecer",
     "Double Power": "Abastecimento duplo",

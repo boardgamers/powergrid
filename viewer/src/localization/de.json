@@ -2093,6 +2093,7 @@
     "The next card is not an initial plant": "Die nächste Karte ist kein Anfangskraftwerk",
     "Bottom of the deck": "Unter dem Stapel",
     "Top of this group first; the last card is the very bottom.": "Oberste Karte dieser Gruppe zuerst; die letzte liegt ganz unten.",
+    "The deck was shuffled for Step 3, so these are still in it, shown in plant order.": "Der Stapel wurde für Stufe 3 gemischt, diese sind also noch darin, nach Kraftwerksnummer sortiert.",
     "Plan fuel, cities and powering for this round": "Plane Brennstoff, Städte und Versorgung für diese Runde",
     "Power": "Versorgen",
     "Double Power": "Doppelt versorgen",

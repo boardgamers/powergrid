@@ -2093,6 +2093,7 @@
     "The next card is not an initial plant": "Næste kort er ikke et startværk",
     "Bottom of the deck": "Nederst i bunken",
     "Top of this group first; the last card is the very bottom.": "Øverst i gruppen først; det sidste kort er helt nederst.",
+    "The deck was shuffled for Step 3, so these are still in it, shown in plant order.": "Bunken blev blandet til Trin 3, så disse er stadig i den, vist i værkrækkefølge.",
     "Plan fuel, cities and powering for this round": "Planlæg brændsel, byer og forsyning for denne runde",
     "Power": "Forsyn",
     "Double Power": "Dobbelt forsyning",

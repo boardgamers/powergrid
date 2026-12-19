@@ -2093,6 +2093,7 @@
     "The next card is not an initial plant": "Следующая карта — не начальная электростанция",
     "Bottom of the deck": "Внизу колоды",
     "Top of this group first; the last card is the very bottom.": "Сначала верхняя карта группы; последняя лежит в самом низу.",
+    "The deck was shuffled for Step 3, so these are still in it, shown in plant order.": "Колоду перемешали для Этапа 3, так что эти станции ещё в ней, показаны по номерам.",
     "Plan fuel, cities and powering for this round": "Спланируйте топливо, города и энергоснабжение на этот раунд",
     "Power": "Снабжение",
     "Double Power": "Двойное снабжение",

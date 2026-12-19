@@ -2093,6 +2093,7 @@
     "The next card is not an initial plant": "下一張卡不是初始電廠",
     "Bottom of the deck": "牌堆底部",
     "Top of this group first; the last card is the very bottom.": "先列出這組最上面的牌；最後一張在最底部。",
+    "The deck was shuffled for Step 3, so these are still in it, shown in plant order.": "第三階段時牌堆已洗混，這些電廠仍在其中，依電廠編號顯示。",
     "Plan fuel, cities and powering for this round": "規劃本輪的燃料、城市與供電",
     "Power": "供電",
     "Double Power": "雙倍供電",

@@ -1060,7 +1060,10 @@
                             :powerPlant="plant"
                         />
                     </svg>
-                    <div class="deck-info-note">Top of this group first; the last card is the very bottom.</div>
+                    <div v-if="deckShuffled" class="deck-info-note">
+                        The deck was shuffled for Step 3, so these are still in it, shown in plant order.
+                    </div>
+                    <div v-else class="deck-info-note">Top of this group first; the last card is the very bottom.</div>
                 </template>
             </div>
         </div>
@@ -1386,7 +1389,7 @@ import { resolvePlayerColors, colorText } from '../player-colors';
 import InlineLog from './InlineLog.vue';
 import { MAX_ANALYSIS_MONEY } from 'powergrid-engine/src/analysis-money';
 import { Vue, Component, Prop, Watch, Provide, ProvideReactive, Ref } from 'vue-property-decorator';
-import { MoveName, deckBottomPlants, ended, playersSortedByScore, reconstructState } from 'powergrid-engine';
+import { MoveName, deckBottomPlants, deckBottomShuffled, ended, playersSortedByScore, reconstructState } from 'powergrid-engine';
 import type { GameState, LogItem, Move, Player } from 'powergrid-engine';
 import { deckBuildText, DeckBuildText } from 'powergrid-engine/src/deckBuildText';
 import { plantLabel } from 'powergrid-engine/src/powerPlants';
@@ -2143,6 +2146,11 @@ export default class Game extends Vue {
     /** Plants known to sit under the deck, the very bottom card last. */
     get deckBottom(): PowerPlant[] {
         return this.G ? deckBottomPlants(this.G) : [];
+    }
+
+    /** After the Step 3 shuffle the bottom plants are still in the deck, but in no known place. */
+    get deckShuffled(): boolean {
+        return !!this.G && deckBottomShuffled(this.G);
     }
 
     get hasDeckInfo(): boolean {

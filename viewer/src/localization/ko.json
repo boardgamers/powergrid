@@ -2093,6 +2093,7 @@
     "The next card is not an initial plant": "다음 카드는 초기 발전소가 아닙니다",
     "Bottom of the deck": "덱 맨 아래",
     "Top of this group first; the last card is the very bottom.": "이 묶음의 맨 위 카드부터; 마지막 카드가 맨 아래입니다.",
+    "The deck was shuffled for Step 3, so these are still in it, shown in plant order.": "3단계를 위해 덱을 섞었으므로 이 발전소들은 아직 덱에 있으며, 발전소 번호 순으로 보여 줍니다.",
     "Plan fuel, cities and powering for this round": "이번 라운드의 연료, 도시와 전력 공급 계획",
     "Power": "전력 공급",
     "Double Power": "두 배 전력 공급",

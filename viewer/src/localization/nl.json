@@ -2093,6 +2093,7 @@
     "The next card is not an initial plant": "De volgende kaart is geen begincentrale",
     "Bottom of the deck": "Onderop de stapel",
     "Top of this group first; the last card is the very bottom.": "Bovenste kaart van deze groep eerst; de laatste ligt helemaal onderop.",
+    "The deck was shuffled for Step 3, so these are still in it, shown in plant order.": "De stapel is geschud voor Stap 3, dus deze zitten er nog in, op centralenummer.",
     "Plan fuel, cities and powering for this round": "Plan brandstof, steden en stroomvoorziening voor deze ronde",
     "Power": "Stroom",
     "Double Power": "Dubbele stroom",

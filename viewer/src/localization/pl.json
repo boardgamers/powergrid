@@ -2093,6 +2093,7 @@
     "The next card is not an initial plant": "Następna karta nie jest początkową elektrownią",
     "Bottom of the deck": "Na spodzie talii",
     "Top of this group first; the last card is the very bottom.": "Najpierw górna karta tej grupy; ostatnia leży na samym spodzie.",
+    "The deck was shuffled for Step 3, so these are still in it, shown in plant order.": "Talia została przetasowana na Etap 3, więc te elektrownie wciąż w niej są, pokazane według numeru.",
     "Plan fuel, cities and powering for this round": "Zaplanuj paliwo, miasta i zasilanie na tę rundę",
     "Power": "Zasil",
     "Double Power": "Podwójne zasilanie",

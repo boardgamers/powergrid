@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import 'mocha';
 import seedrandom from 'seedrandom';
 import { createAnalysisScenario } from './analysis';
-import { deckBottomPlants } from './deck-history';
+import { deckBottomPlants, deckBottomShuffled } from './deck-history';
 import { ended, moveAI, reconstructState, setup, stripSecret } from './engine';
 import { GameState } from './gamestate';
 import { maps } from './maps';
@@ -108,24 +108,34 @@ describe('public replay of shuffled decks', function () {
 });
 
 describe('deck bottom plants', () => {
-    it('lists the plants put under the deck until they are drawn or Step 3 shuffles them in', () => {
+    it('lists the plants put under the deck, in plant order once Step 3 shuffles them in', () => {
         const random = Math.random;
-        Math.random = seedrandom('bottom');
+        let seenBottom = false;
+        let seenShuffled = false;
         try {
-            let live = setup(4, { map: 'Germany', variant: 'recharged', fastBid: true }, 'bottom');
-            let seenBottom = false;
-            for (let step = 0; step < 900 && !ended(live); step++) {
-                const bottom = deckBottomPlants(live).map((p) => p.number);
-                const physical = live.powerPlantsDeck.map((p) => p.number);
-                // The listed plants are the real bottom of the deck, in order.
-                expect(physical.slice(physical.length - bottom.length)).to.deep.equal(bottom);
-                if (live.step === 3) expect(bottom).to.deep.equal([]);
-                seenBottom = seenBottom || bottom.length > 0;
-                live = moveAI(live, live.currentPlayers[0]);
+            for (const seed of ['bottom', 'bottom2', 'bottom3', 'bottom4']) {
+                Math.random = seedrandom(seed);
+                let live = setup(4, { map: 'Germany', variant: 'recharged', fastBid: true }, seed);
+                for (let step = 0; step < 900 && !ended(live); step++) {
+                    const bottom = deckBottomPlants(live).map((p) => p.number);
+                    const physical = live.powerPlantsDeck.map((p) => p.number);
+                    if (deckBottomShuffled(live)) {
+                        // Still in the deck, at no known place.
+                        expect(bottom).to.deep.equal([...bottom].sort((a, b) => a - b));
+                        bottom.forEach((n) => expect(physical).to.include(n));
+                        seenShuffled = seenShuffled || bottom.length > 0;
+                    } else {
+                        // The real bottom of the deck, in order.
+                        expect(physical.slice(physical.length - bottom.length)).to.deep.equal(bottom);
+                        seenBottom = seenBottom || bottom.length > 0;
+                    }
+                    live = moveAI(live, live.currentPlayers[0]);
+                }
             }
-            expect(seenBottom).to.equal(true);
         } finally {
             Math.random = random;
         }
+        expect(seenBottom).to.equal(true);
+        expect(seenShuffled).to.equal(true);
     });
 });

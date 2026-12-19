@@ -147,6 +147,20 @@ function launchSelfContained(selector = '#app') {
         }
     }
 
+    // Dev: ?autoplay=end lets every seat play by bot to the end of the game, to see the final standings.
+    if (params.get('autoplay') === 'end') {
+        for (let n = 0; n < 40000 && !engineEnded(gameState); n++) {
+            const idx = gameState.players.findIndex((p) => p.availableMoves);
+            if (idx < 0) break;
+            try {
+                gameState = engineMoveAI(gameState, idx);
+            } catch (e) {
+                console.warn('autoplay stopped:', e);
+                break;
+            }
+        }
+    }
+
     // Mimic BGS's "Undo my move" in a game against bots: every committed move of the
     // human records the state before it, and undo goes back to the latest of these,
     // dropping the bots' replies.

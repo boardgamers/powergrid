@@ -226,26 +226,6 @@
                             i
                         </text>
                     </g>
-                    <foreignObject
-                        v-if="deckInfoOpen && hasDeckInfo"
-                        x="0"
-                        y="18"
-                        width="130"
-                        :height="deckInfoHeight"
-                        @click="deckInfoOpen = false"
-                    >
-                        <div xmlns="http://www.w3.org/1999/xhtml" class="deck-info">
-                            <div>{{ G.cardsLeft }} cards left</div>
-                            <template v-if="G.options.variant == 'recharged'">
-                                <div v-if="G.nextCardWeak">The next card is an initial plant</div>
-                                <div v-else>The next card is not an initial plant</div>
-                            </template>
-                            <template v-if="deckBottom.length">
-                                <div class="deck-info-heading">Bottom of the deck:</div>
-                                <div data-deck-bottom translate="no">{{ deckBottom.join(', ') }}</div>
-                            </template>
-                        </div>
-                    </foreignObject>
                 </template>
             </g>
 
@@ -1049,6 +1029,36 @@
             </div>
         </div>
 
+        <!-- The draw pile's (i): cards left, the next card's back, and the plants known to sit
+             at the bottom of the deck, shown as the market shows them. -->
+        <div v-if="G && deckInfoOpen && hasDeckInfo" class="modal visible" @click.self="deckInfoOpen = false">
+            <div class="modal-content deck-info-modal" role="dialog" aria-label="Draw pile">
+                <span class="close" @click="deckInfoOpen = false">&times;</span>
+                <div class="modal-title">Draw pile</div>
+                <div class="deck-info-line">{{ G.cardsLeft }} cards left</div>
+                <template v-if="G.options.variant == 'recharged'">
+                    <div v-if="G.nextCardWeak" class="deck-info-line">The next card is an initial plant</div>
+                    <div v-else class="deck-info-line">The next card is not an initial plant</div>
+                </template>
+                <template v-if="deckBottom.length">
+                    <div class="deck-info-heading">Bottom of the deck</div>
+                    <svg
+                        class="deck-bottom-cards"
+                        data-deck-bottom
+                        :viewBox="`0 0 ${4 * 68} ${Math.ceil(deckBottom.length / 4) * 48}`"
+                    >
+                        <Card
+                            v-for="(plant, i) in deckBottom"
+                            :key="'bottom' + plant.number"
+                            :targetState="{ x: (i % 4) * 68 + 4, y: Math.floor(i / 4) * 48 + 4 }"
+                            :powerPlant="plant"
+                        />
+                    </svg>
+                    <div class="deck-info-note">Top of this group first; the last card is the very bottom.</div>
+                </template>
+            </div>
+        </div>
+
         <!-- Sole-buyer confirmation: choosing a plant when you're the only remaining
              buyer purchases it outright, so confirm before committing. -->
         <div v-if="G && soleBuyerPlant" class="modal visible">
@@ -1106,69 +1116,84 @@
             </div>
         </div>
 
+        <!-- Final standings: one row per player, so any number of players fits a phone. -->
         <div v-if="G && gameEnded(G)" :class="['modal', { visible: endScoreVisible }]">
-            <div class="modal-content">
+            <div class="modal-content result-modal">
                 <span class="close" @click="endScoreVisible = false">&times;</span>
                 <div class="modal-title">Final Score</div>
                 <div class="table-scroll">
-                    <table class="final-score-table">
-                        <tr>
-                            <th><div>Player</div></th>
-                            <th v-for="player in sortedPlayers" :key="'FS' + player.id">
-                                <div
-                                    :style="{
-                                        backgroundColor: playerColors[player.id],
-                                        color: colorText(playerColors[player.id]),
-                                    }"
-                                >
-                                    {{ player.name }}
-                                </div>
-                            </th>
-                        </tr>
-                        <tr data-final-place>
-                            <td>Place</td>
-                            <td v-for="player in sortedPlayers" :key="'FP' + player.id">
-                                <div>{{ placeLabel(player) }}</div>
-                            </td>
-                        </tr>
-                        <tr v-for="(cat, i) in ['Cities Powered', 'Money', 'Total Cities']" :key="'FC_' + cat">
-                            <td>{{ cat }}</td>
-                            <td v-for="player in sortedPlayers" :key="'FS' + player.id + i">
-                                <div>
-                                    {{ i == 0 ? player.citiesPowered : i == 1 ? player.money : player.cities.length }}
-                                </div>
-                            </td>
-                        </tr>
+                    <table class="result-table standings-table">
+                        <thead>
+                            <tr>
+                                <th>Place</th>
+                                <th class="result-player">Player</th>
+                                <th>Cities Powered</th>
+                                <th>Money</th>
+                                <th>Total Cities</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr
+                                v-for="player in sortedPlayers"
+                                :key="'FS' + player.id"
+                                :class="{ 'result-winner': finalRanking(player).ranking == 1 }"
+                            >
+                                <td data-final-place class="result-place">{{ placeLabel(player) }}</td>
+                                <td class="result-player">
+                                    <span
+                                        class="result-chip"
+                                        data-bgs-player
+                                        :title="player.name"
+                                        :style="{
+                                            backgroundColor: playerColors[player.id],
+                                            color: colorText(playerColors[player.id]),
+                                        }"
+                                        >{{ player.name }}</span
+                                    >
+                                </td>
+                                <td>{{ player.citiesPowered }}</td>
+                                <td>{{ player.money }}</td>
+                                <td>{{ player.cities.length }}</td>
+                            </tr>
+                        </tbody>
                     </table>
                 </div>
             </div>
         </div>
 
+        <!-- Game stats: a row per statistic and a column per player, with the labels pinned
+             while the players scroll sideways on narrow screens. -->
         <div v-if="G && gameEnded(G)" :class="['modal', { visible: spendingVisible }]">
-            <div class="modal-content">
+            <div class="modal-content result-modal">
                 <span class="close" @click="spendingVisible = false">&times;</span>
-                <div class="modal-title">Spending</div>
+                <div class="modal-title">Game Stats</div>
                 <div class="table-scroll">
-                    <table class="spending-table">
-                        <tr>
-                            <th><div>Player</div></th>
-                            <th v-for="player in sortedPlayers" :key="'FS' + player.id">
-                                <div
-                                    :style="{
-                                        backgroundColor: playerColors[player.id],
-                                        color: colorText(playerColors[player.id]),
-                                    }"
-                                >
-                                    {{ player.name }}
-                                </div>
-                            </th>
-                        </tr>
-                        <tr v-for="row in spendingRows" :key="'FC_' + row.label">
-                            <td>{{ row.label }}</td>
-                            <td v-for="player in sortedPlayers" :key="'FS' + player.id + row.label">
-                                <div>{{ row.value(player) }}</div>
-                            </td>
-                        </tr>
+                    <table class="result-table stats-table">
+                        <thead>
+                            <tr>
+                                <th class="result-label"></th>
+                                <th v-for="player in sortedPlayers" :key="'GS' + player.id">
+                                    <span
+                                        class="result-chip"
+                                        data-bgs-player
+                                        :title="player.name"
+                                        :style="{
+                                            backgroundColor: playerColors[player.id],
+                                            color: colorText(playerColors[player.id]),
+                                        }"
+                                        >{{ player.name }}</span
+                                    >
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="row in spendingRows" :key="'GS_' + row.label">
+                                <td class="result-label">{{ row.label }}</td>
+                                <td v-for="player in sortedPlayers" :key="'GS' + player.id + row.label">
+                                    {{ row.value(player) }}
+                                </td>
+                            </tr>
+                        </tbody>
                     </table>
                 </div>
             </div>
@@ -2105,20 +2130,12 @@ export default class Game extends Vue {
     pendingPlanTimer: ReturnType<typeof setTimeout> | undefined;
 
     /** Plants known to sit under the deck, the very bottom card last. */
-    get deckBottom(): number[] {
+    get deckBottom(): PowerPlant[] {
         return this.G ? deckBottomPlants(this.G) : [];
     }
 
     get hasDeckInfo(): boolean {
         return this.G?.options.variant == 'recharged' || this.deckBottom.length > 0;
-    }
-
-    /** The panel grows with its lines: about 18 characters fit across it. */
-    get deckInfoHeight(): number {
-        let lines = 1;
-        if (this.G?.options.variant == 'recharged') lines += 2;
-        if (this.deckBottom.length) lines += 1 + Math.ceil(this.deckBottom.join(', ').length / 18);
-        return 10 + lines * 16;
     }
 
     get canPlanRound(): boolean {
@@ -5051,36 +5068,74 @@ text {
     }
 }
 
-.final-score-table,
-.spending-table {
-    margin: auto;
-    border: 1px solid black;
+// The post-game popups: compact, readable tables in the board's sans-serif type.
+.result-modal {
+    width: 720px;
+    font-family: Arial, sans-serif;
+}
+.result-table {
+    margin: 0 auto;
+    border-collapse: collapse;
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
 
-    tr {
-        td,
-        th {
-            border: 1px solid black;
-            text-align: center;
-            overflow: hidden;
-            text-overflow: ellipsis;
-
-            div {
-                width: 120px;
-                line-height: 38px;
-            }
-        }
-
-        td:first-child,
-        th:first-child {
-            position: sticky;
-            left: 0;
-            background-color: #fefefe;
-            box-shadow: 2px 0 3px -1px rgba(0, 0, 0, 0.3);
-
-            div {
-                width: 250px;
-            }
-        }
+    th,
+    td {
+        padding: 7px 10px;
+        text-align: center;
+        border-bottom: 1px solid #ddd;
+        white-space: nowrap;
+    }
+    th {
+        font-size: 13px;
+        font-weight: 700;
+        color: #444;
+        white-space: normal;
+        vertical-align: bottom;
+    }
+    tbody tr:nth-child(even) td {
+        background-color: #f6f6f6;
+    }
+    .result-chip {
+        display: inline-block;
+        max-width: 140px;
+        padding: 3px 8px;
+        border-radius: 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        vertical-align: middle;
+        font-weight: 700;
+        font-size: 14px;
+    }
+}
+.standings-table {
+    .result-player {
+        text-align: left;
+    }
+    .result-place {
+        font-weight: 700;
+    }
+    .result-winner td {
+        background-color: #fff6cc !important;
+    }
+}
+.stats-table {
+    .result-label {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        min-width: 120px;
+        max-width: 170px;
+        white-space: normal;
+        text-align: left;
+        font-weight: 700;
+        font-size: 13px;
+        background-color: #fefefe;
+        box-shadow: 2px 0 3px -2px rgba(0, 0, 0, 0.25);
+    }
+    tbody tr:nth-child(even) .result-label {
+        background-color: #f6f6f6;
     }
 }
 
@@ -5091,29 +5146,23 @@ text {
         padding: 10px;
     }
 
-    .final-score-table,
-    .spending-table {
-        tr {
-            td,
-            th {
-                div {
-                    width: auto;
-                    min-width: 60px;
-                    padding: 0 6px;
-                    line-height: 32px;
-                }
-            }
+    .result-table {
+        font-size: 14px;
 
-            td:first-child,
-            th:first-child {
-                div {
-                    width: auto;
-                    min-width: 0;
-                    max-width: 38vw;
-                    text-align: left;
-                }
-            }
+        th,
+        td {
+            padding: 6px 5px;
         }
+        .result-chip {
+            max-width: 84px;
+            font-size: 13px;
+            padding: 2px 6px;
+        }
+    }
+    .stats-table .result-label {
+        min-width: 86px;
+        max-width: 104px;
+        font-size: 12px;
     }
 
     .payment-table {
@@ -5145,22 +5194,26 @@ text {
 .deck-info-button:focus-visible {
     outline: 2px solid black;
 }
+.deck-info-modal {
+    width: 420px;
+    font-size: 16px;
+}
+.deck-info-line {
+    margin: 4px 0;
+}
 .deck-info-heading {
-    margin-top: 2px;
+    margin: 12px 0 6px;
     font-weight: 700;
 }
-.deck-info {
-    box-sizing: border-box;
-    height: 100%;
-    padding: 4px 6px;
-    border: 1.5px solid black;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.95);
-    color: black;
-    font-family: Arial, sans-serif;
-    font-size: 12px;
-    line-height: 1.3;
-    cursor: pointer;
+.deck-bottom-cards {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+.deck-info-note {
+    margin-top: 6px;
+    font-size: 13px;
+    color: #444;
 }
 /* Your house skin button and its picker (the same look as the board options beside them). */
 .house-look-button {

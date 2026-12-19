@@ -115,7 +115,7 @@ describe('deck bottom plants', () => {
             let live = setup(4, { map: 'Germany', variant: 'recharged', fastBid: true }, 'bottom');
             let seenBottom = false;
             for (let step = 0; step < 900 && !ended(live); step++) {
-                const bottom = deckBottomPlants(live);
+                const bottom = deckBottomPlants(live).map((p) => p.number);
                 const physical = live.powerPlantsDeck.map((p) => p.number);
                 // The listed plants are the real bottom of the deck, in order.
                 expect(physical.slice(physical.length - bottom.length)).to.deep.equal(bottom);

@@ -53,8 +53,8 @@ export function publicDeckHistory(log: LogItem[]): { bottom: number[]; recycled:
     return { bottom, recycled };
 }
 
-/** Plant numbers known to sit at the bottom of the deck, the very bottom card last. */
-export function deckBottomPlants(G: GameState): number[] {
+/** The plants known to sit at the bottom of the deck, the very bottom card last. */
+export function deckBottomPlants(G: GameState): PowerPlant[] {
     // Drawing the Step 3 card shuffles the deck at once, before Step 3 itself begins.
     if (G.step == 3 || G.knownPowerPlantDeck?.some((p) => p.number == 99)) return [];
     const { bottom } = publicDeckHistory(G.log);
@@ -66,5 +66,10 @@ export function deckBottomPlants(G: GameState): number[] {
             ...(G.manhattanRecyclePile || []),
         ].map((p) => p.number)
     );
-    return bottom.filter((number) => !unavailable.has(number));
+    // Every bottomed plant was drawn into the market first, so the draw record has its card.
+    const known = [...(G.knownPowerPlantDeck || []), ...(G.knownPowerPlantDeckStep3 || [])];
+    return bottom
+        .filter((number) => !unavailable.has(number))
+        .map((number) => known.find((p) => p.number === number))
+        .filter((p): p is PowerPlant => !!p);
 }

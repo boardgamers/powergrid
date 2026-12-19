@@ -2590,11 +2590,12 @@ function startStrikes(G: GameState): void {
 export function addPowerPlant(G: GameState): void {
     // Manhattan: the draw deck can run dry mid-round during an auction, not only at
     // Bureaucracy. Fire the depletion transition the instant it does, so the first
-    // depletion's reshuffle (or the second depletion's whole-market-buyable collapse)
-    // happens when it should instead of stalling the market until the end of the round
-    // — the "3 in the top row, 4 in the bottom, the new deck should start but it
-    // didn't" report on ManhattanJune28. The helper only reshuffles/collapses; the
-    // draw below still owns the single post-buy refill, so the market can't double-fill.
+    // depletion's reshuffle happens when it should instead of stalling the market until
+    // the end of the round — the "3 in the top row, 4 in the bottom, the new deck should
+    // start but it didn't" report on ManhattanJune28. The second depletion is only
+    // noted here: the whole market opens starting with the next round (ManhattanDec19).
+    // The helper only reshuffles/notes; the draw below still owns the single post-buy
+    // refill, so the market can't double-fill.
     if (G.map.name == 'Manhattan' && G.powerPlantsDeck.length == 0) {
         applyManhattanDepletionOnEmptyDeck(G);
     }
@@ -2772,6 +2773,13 @@ export function addPowerPlant(G: GameState): void {
                 }
             }
         }
+    } else if (G.map.name == 'Manhattan' && G.manhattanOpenPending) {
+        // Nothing left to draw, and the whole market only opens next round. The market
+        // is still one sorted row, so the next plant up slides into the buyable four
+        // (ManhattanDec19: after 40 was bought, 42 joined 27, 33 and 34).
+        const market = [...G.actualMarket, ...G.futureMarket].sort((a, b) => a.number - b.number);
+        G.actualMarket = market.slice(0, 4);
+        G.futureMarket = market.slice(4);
     }
 }
 
@@ -2791,7 +2799,10 @@ export function addPowerPlant(G: GameState): void {
 //     drained the rest of the way by ordinary auction purchases.
 //   Second depletion (deck runs dry again): the entire market collapses into the
 //     actual market, so every plant becomes buyable (Step-3-like, but still
-//     Step 1). → stage 2.
+//     Step 1). → stage 2. The rule says "starting with the next round": when the
+//     deck runs dry mid-round (an auction refill), stage 2 begins with
+//     G.manhattanOpenPending set, the cheapest four stay the only buyable plants for
+//     the rest of the round, and the market opens here, at that round's Bureaucracy.
 //   Stage 2 — endgame churn. The single cheapest market plant is removed from the
 //     game each round, shrinking the market until it (or the game) ends.
 export function applyManhattanMarketLifecycle(G: GameState) {
@@ -2872,8 +2883,13 @@ export function applyManhattanMarketLifecycle(G: GameState) {
             });
         }
     } else {
-        // Stage 2. Collapse any stragglers into the buyable market (defensive), then
-        // box the single cheapest plant for the game's final churn.
+        // Stage 2. If the deck ran dry mid-round, the whole market opens now, for the
+        // next round. Collapse it (and any stragglers, defensively), then box the
+        // single cheapest plant for the game's final churn.
+        if (G.manhattanOpenPending) {
+            delete G.manhattanOpenPending;
+            G.log.push({ type: 'event', event: MANHATTAN_MARKET_OPENS });
+        }
         if (G.futureMarket.length > 0) {
             const market = [...G.actualMarket, ...G.futureMarket].sort((a, b) => a.number - b.number);
             G.actualMarket = market;
@@ -2895,8 +2911,11 @@ export function applyManhattanMarketLifecycle(G: GameState) {
 // applyManhattanMarketLifecycle:
 //   • first depletion  (stage 0, a recycle pile exists) → reshuffle that pile into a
 //     fresh deck and advance to stage 1; the caller's own draw then refills the market.
-//   • second depletion (stage 1) → collapse the whole market into the buyable (actual)
-//     market, sorted, and advance to stage 2; no deck remains to draw from.
+//   • second depletion (stage 1) → advance to stage 2 but leave the market as it is:
+//     the whole market becomes buyable starting with the NEXT round (the rule's
+//     words), so it opens at this round's Bureaucracy (G.manhattanOpenPending).
+//     ManhattanDec19: the deck ran dry mid-auction in the final round and 44, 46 and
+//     50 opened at once — the rule would never have opened them in that game.
 // Unlike the Bureaucracy path it deliberately does NOT draw/refill — the sole caller
 // (addPowerPlant) owns the single post-buy draw, so the market cannot double-fill.
 export function applyManhattanDepletionOnEmptyDeck(G: GameState): void {
@@ -2916,15 +2935,15 @@ export function applyManhattanDepletionOnEmptyDeck(G: GameState): void {
         });
     } else if (G.manhattanDepletion == 1) {
         G.manhattanDepletion = 2;
-        const market = [...G.actualMarket, ...G.futureMarket].sort((a, b) => a.number - b.number);
-        G.actualMarket = market;
-        G.futureMarket = [];
+        G.manhattanOpenPending = true;
         G.log.push({
             type: 'event',
-            event: 'The deck is empty for the second time — the entire market is now buyable.',
+            event: 'The deck is empty for the second time — the entire market becomes buyable starting with the next round.',
         });
     }
 }
+
+const MANHATTAN_MARKET_OPENS = 'The entire market is now buyable.';
 
 // During step 1 for the Middle East map, we remove garbage and uranium plants from the actual market.
 // If the number is 6, 11, or 14, the plant is removed from the game. Otherwise, it's put under the deck.

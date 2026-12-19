@@ -416,8 +416,9 @@ export const map: GameMap = {
         'When the deck runs out for the first time, the discard pile is shuffled ' +
         'and becomes the new deck; from then on, each Bureaucracy phase the ' +
         'highest future-market plant is instead placed under the deck. When the ' +
-        'deck runs out for the second time, every plant in the whole market ' +
-        'becomes available for auction, and each Bureaucracy phase the lowest ' +
+        'deck runs out for the second time, starting with the next round every ' +
+        'plant in the whole market becomes available for auction (until then, the ' +
+        'four lowest stay the current market), and each Bureaucracy phase the lowest ' +
         'plant is removed from the game. If the market is completely empty, no ' +
         'more power plants can be bought. The game ends when a player has ' +
         'connected 18 spaces (17 for 3–4 players, 15 for 5, 14 for 6).\n',

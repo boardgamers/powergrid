@@ -1152,8 +1152,8 @@ describe('Engine', () => {
         expect(G.powerPlantsDeck.length, 'deck untouched').to.equal(2);
         expect(G.manhattanRecyclePile!.length, 'recycle pile untouched').to.equal(1);
 
-        // Stage 1, empty deck, no recycle pile → second depletion mid-round: the whole
-        // market becomes buyable (sorted), exactly as the Bureaucracy path would do.
+        // Stage 1, empty deck, no recycle pile → second depletion mid-round: noted, but the
+        // market does NOT open yet. The rule: "starting with the next round".
         G = base();
         G.actualMarket = mkt(22, 30, 40);
         G.futureMarket = mkt(25);
@@ -1162,11 +1162,70 @@ describe('Engine', () => {
         G.manhattanDepletion = 1;
         applyManhattanDepletionOnEmptyDeck(G);
         expect(G.manhattanDepletion, 'stage 1 empty deck → second depletion').to.equal(2);
-        expect(G.futureMarket.length, 'no future market once everything is buyable').to.equal(0);
+        expect(G.manhattanOpenPending, 'the whole market opens next round').to.equal(true);
         expect(
-            G.actualMarket.map((p) => p.number),
-            'whole market buyable and sorted'
-        ).to.deep.equal([22, 25, 30, 40]);
+            G.futureMarket.map((p) => p.number),
+            'future market untouched this round'
+        ).to.deep.equal([25]);
+    });
+
+    it('should open the whole Manhattan market only from the round after the second depletion (ManhattanDec19)', () => {
+        const mkt = (...nums: number[]): PowerPlant[] => nums.map((n) => getPowerPlant(n));
+        const nums = (ps: PowerPlant[]) => ps.map((p) => p.number);
+        const base = () =>
+            setup(
+                4,
+                { map: 'Manhattan', variant: 'recharged', randomizeMap: false },
+                'manhattan-dec19-open-next-round'
+            );
+
+        // ManhattanDec19, round 10 (the last round), mid-auction: the deck is empty in stage 1
+        // and Dadbert has just bought 40 from 27 33 34 40 | 42 44 46 50. Pre-fix, the refill
+        // opened the whole market at once (log: "the entire market is now buyable"), so 44,
+        // 46 and 50 became buyable in the same round. By the rule they open from the NEXT
+        // round, and 42 slides into the buyable four as the market's next plant up.
+        let G = base();
+        G.actualMarket = mkt(27, 33, 34);
+        G.futureMarket = mkt(42, 44, 46, 50);
+        G.powerPlantsDeck = [];
+        G.manhattanRecyclePile = [];
+        G.manhattanDepletion = 1;
+        G.plantDiscountActive = false;
+        addPowerPlant(G);
+        expect(G.manhattanDepletion, 'second depletion').to.equal(2);
+        expect(G.manhattanOpenPending, 'opening deferred to next round').to.equal(true);
+        expect(nums(G.actualMarket), 'cheapest four buyable: 42 slides in').to.deep.equal([27, 33, 34, 42]);
+        expect(nums(G.futureMarket), '44, 46, 50 not buyable this round').to.deep.equal([44, 46, 50]);
+        const last = G.log[G.log.length - 1];
+        expect(last.type == 'event' && last.event).to.contain('starting with the next round');
+
+        // John then bought 42: the row still slides, still four buyable while plants remain.
+        G.actualMarket = mkt(27, 33, 34);
+        addPowerPlant(G);
+        expect(nums(G.actualMarket), 'next plant up slides in again').to.deep.equal([27, 33, 34, 44]);
+        expect(nums(G.futureMarket)).to.deep.equal([46, 50]);
+
+        // That round's Bureaucracy: the whole market opens for the next round, then the
+        // stage-2 churn boxes the smallest plant (the same churn as before the fix).
+        applyManhattanMarketLifecycle(G);
+        expect(G.manhattanOpenPending, 'resolved').to.equal(undefined);
+        expect(nums(G.futureMarket), 'no future market').to.deep.equal([]);
+        expect(nums(G.actualMarket), 'everything buyable, smallest boxed').to.deep.equal([33, 34, 44, 46, 50]);
+        const events = G.log.filter((l) => l.type == 'event').map((l) => (l as { event: string }).event);
+        expect(events).to.include('The entire market is now buyable.');
+
+        // A game already in stage 2 from before the fix (no pending flag, market already
+        // open): an empty-deck refill leaves the open market alone.
+        G = base();
+        G.actualMarket = mkt(33, 34, 44, 46, 50);
+        G.futureMarket = [];
+        G.powerPlantsDeck = [];
+        G.manhattanRecyclePile = [];
+        G.manhattanDepletion = 2;
+        G.plantDiscountActive = false;
+        addPowerPlant(G);
+        expect(nums(G.actualMarket), 'legacy open market untouched').to.deep.equal([33, 34, 44, 46, 50]);
+        expect(G.futureMarket).to.deep.equal([]);
     });
 
     it('should block Manhattan spaces by player count, transitable but unbuildable', () => {

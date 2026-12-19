@@ -2389,6 +2389,38 @@ export const MIDDLE_EAST_STEP3_CARD_FIRST =
 export const MIDDLE_EAST_STEP3_CARD_SECOND =
     'The Step 3 card is drawn for the second time: the stack is shuffled. Step 3 will begin next phase.';
 
+// A shuffled deck's size depends on the deal (a sample may hold more or fewer of the
+// map's removed plants), so the placeholder deal can be shorter than the real deck and
+// run dry mid-replay. The pile's height is public: a first replay over a padded deck
+// measures the real starting size from the final cardsLeft, or from the draw at which
+// the real deck had run out.
+const DECK_PADDING = 60;
+class PublicDeckExhausted {
+    constructor(public physicalLeft: number) {}
+}
+const publicDeckSizes = new WeakMap<GameState, { logLength: number; size?: number }>();
+
+function publicDeckSize(gameState: GameState): number | undefined {
+    // Manhattan recycles its deck when it runs dry, which a padded deck never does.
+    if (gameState.seed != 'secret' || !gameState.knownPowerPlantDeck || gameState.map.name == 'Manhattan')
+        return undefined;
+    const deck = gameDeck(gameState.options);
+    if (deck != 'shuffled' && deck != 'shuffledUnique') return undefined;
+    const cached = publicDeckSizes.get(gameState);
+    if (cached?.logLength === gameState.log.length) return cached.size;
+    let size: number | undefined;
+    const start = { length: 0 };
+    try {
+        const G = replayLog(gameState, undefined, undefined, { calibrate: start });
+        size = start.length - (G.powerPlantsDeck.length - gameState.cardsLeft);
+    } catch (e) {
+        if (e instanceof PublicDeckExhausted) size = start.length - e.physicalLeft;
+    }
+    if (size !== undefined && size < 0) size = undefined;
+    publicDeckSizes.set(gameState, { logLength: gameState.log.length, size });
+    return size;
+}
+
 // The third argument is retained for callers that previously opted into public
 // draws. All secret-seed reconstructions now use that path.
 export function reconstructState(
@@ -2397,6 +2429,15 @@ export function reconstructState(
     _forcePublicDraws = false,
     // Called with the replayed state after each move, for statistics gathered along the way.
     afterMove?: (G: GameState) => void
+): GameState {
+    return replayLog(gameState, to, afterMove, { size: publicDeckSize(gameState) });
+}
+
+function replayLog(
+    gameState: GameState,
+    to: number | undefined,
+    afterMove: ((G: GameState) => void) | undefined,
+    deck: { size?: number; calibrate?: { length: number } }
 ): GameState {
     const initialState = getBaseState(gameState);
     const G = cloneDeep(initialState);
@@ -2452,6 +2493,23 @@ export function reconstructState(
                 G.plantDiscountActive = G.options.variant == 'recharged';
                 removePlantsForMiddleEastStep1(G);
                 G.players[G.currentPlayers[0]].availableMoves = availableMoves(G, G.players[G.currentPlayers[0]]);
+            }
+            // Only the physical deck's length matters here: drawn identities come from the transcript.
+            const target = deck.calibrate ? G.powerPlantsDeck.length + DECK_PADDING : deck.size;
+            const filler = G.powerPlantsDeck.filter((p) => p.type != PowerPlantType.Step3).pop();
+            if (target !== undefined && filler) {
+                G.powerPlantsDeck.splice(target);
+                while (G.powerPlantsDeck.length < target) G.powerPlantsDeck.push(cloneDeep(filler));
+            }
+            if (deck.calibrate) {
+                deck.calibrate.length = G.powerPlantsDeck.length;
+                const draws = publicReplayDraws.get(G)!;
+                const shift = draws.shift.bind(draws);
+                // Every draw takes the physical card first, so this many were left when the real deck had none.
+                draws.shift = () => {
+                    if (draws.length === 0) throw new PublicDeckExhausted(G.powerPlantsDeck.length + 1);
+                    return shift();
+                };
             }
             G.cardsLeft = G.powerPlantsDeck.length;
         }

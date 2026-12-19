@@ -147,6 +147,51 @@ function launchSelfContained(selector = '#app') {
         }
     }
 
+    // Dev: ?autoplay=step3 lets every seat play by bot until Step 3 begins, to see the draw pile then.
+    if (params.get('autoplay') === 'step3') {
+        for (let n = 0; n < 20000 && !engineEnded(gameState) && gameState.step < 3; n++) {
+            const idx = gameState.players.findIndex((p) => p.availableMoves);
+            if (idx < 0) break;
+            try {
+                gameState = engineMoveAI(gameState, idx);
+            } catch (e) {
+                console.warn('autoplay stopped:', e);
+                break;
+            }
+        }
+    }
+
+    // Dev: ?autoplay=fuel lets every seat play by bot until this seat, in round 2 or later, still has fuel to
+    // buy, to try the fuel premoves.
+    if (params.get('autoplay') === 'fuel') {
+        for (let n = 0; n < 20000 && !engineEnded(gameState); n++) {
+            const me = gameState.players[playerIndex];
+            if (gameState.round >= 2 && gameState.phase === Phase.Resources && !me.passed) break;
+            const idx = gameState.players.findIndex((p) => p.availableMoves);
+            if (idx < 0) break;
+            try {
+                gameState = engineMoveAI(gameState, idx);
+            } catch (e) {
+                console.warn('autoplay stopped:', e);
+                break;
+            }
+        }
+    }
+
+    // Dev: ?autoplay=end lets every seat play by bot to the end of the game, to see the final standings.
+    if (params.get('autoplay') === 'end') {
+        for (let n = 0; n < 40000 && !engineEnded(gameState); n++) {
+            const idx = gameState.players.findIndex((p) => p.availableMoves);
+            if (idx < 0) break;
+            try {
+                gameState = engineMoveAI(gameState, idx);
+            } catch (e) {
+                console.warn('autoplay stopped:', e);
+                break;
+            }
+        }
+    }
+
     // Mimic BGS's "Undo my move" in a game against bots: every committed move of the
     // human records the state before it, and undo goes back to the latest of these,
     // dropping the bots' replies.

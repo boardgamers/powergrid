@@ -26,8 +26,14 @@
                 :pending="!!pendingPlanId"
                 :error="planningError"
                 :live-changed="planningChanged"
+                :fuel-phase="fuelPhase"
+                :fuel-planned="fuelPlanned"
+                :fuel-cost="fuelCost"
+                :fuel-cap="currentFuelCap"
                 @queue="submitRoundPlan"
                 @cancel="cancelPhasePlan"
+                @fuel="planFuelTarget"
+                @fuel-cap="fuelCap = $event"
             />
         </div>
         <svg
@@ -197,9 +203,10 @@
                         {{ G.cardsLeft }}
                     </text>
                     <!-- A tap target for touch screens, which never show the card's tooltip:
-                         whether the next card is an initial plant (Recharged's darker card back). -->
+                         whether the next card is an initial plant (Recharged's darker card back),
+                         and the plants known to sit at the bottom of the deck. -->
                     <g
-                        v-if="G.options.variant == 'recharged'"
+                        v-if="hasDeckInfo"
                         class="deck-info-button"
                         data-deck-info
                         role="button"
@@ -225,20 +232,6 @@
                             i
                         </text>
                     </g>
-                    <foreignObject
-                        v-if="deckInfoOpen && G.options.variant == 'recharged'"
-                        x="0"
-                        y="18"
-                        width="130"
-                        height="60"
-                        @click="deckInfoOpen = false"
-                    >
-                        <div xmlns="http://www.w3.org/1999/xhtml" class="deck-info">
-                            <div>{{ G.cardsLeft }} cards left</div>
-                            <div v-if="G.nextCardWeak">The next card is an initial plant</div>
-                            <div v-else>The next card is not an initial plant</div>
-                        </div>
-                    </foreignObject>
                 </template>
             </g>
 
@@ -753,7 +746,7 @@
                         roundPlan
                             ? 'Return to live game'
                             : canPreparePremoves
-                            ? 'Plan cities and powering for this round'
+                            ? 'Plan fuel, cities and powering for this round'
                             : 'Simulate the rest of this round with the game controls'
                     "
                     :active="!!roundPlan"
@@ -1042,6 +1035,39 @@
             </div>
         </div>
 
+        <!-- The draw pile's (i): cards left, the next card's back, and the plants known to sit
+             at the bottom of the deck, shown as the market shows them. -->
+        <div v-if="G && deckInfoOpen && hasDeckInfo" class="modal visible" @click.self="deckInfoOpen = false">
+            <div class="modal-content deck-info-modal" role="dialog" aria-label="Draw pile">
+                <span class="close" @click="deckInfoOpen = false">&times;</span>
+                <div class="modal-title">Draw pile</div>
+                <div class="deck-info-line">{{ G.cardsLeft }} cards left</div>
+                <template v-if="G.options.variant == 'recharged'">
+                    <div v-if="G.nextCardWeak" class="deck-info-line">The next card is an initial plant</div>
+                    <div v-else class="deck-info-line">The next card is not an initial plant</div>
+                </template>
+                <template v-if="deckBottom.length">
+                    <div class="deck-info-heading">Bottom of the deck</div>
+                    <svg
+                        class="deck-bottom-cards"
+                        data-deck-bottom
+                        :viewBox="`0 0 ${4 * 68} ${Math.ceil(deckBottom.length / 4) * 48}`"
+                    >
+                        <Card
+                            v-for="(plant, i) in deckBottom"
+                            :key="'bottom' + plant.number"
+                            :targetState="{ x: (i % 4) * 68 + 4, y: Math.floor(i / 4) * 48 + 4 }"
+                            :powerPlant="plant"
+                        />
+                    </svg>
+                    <div v-if="deckShuffled" class="deck-info-note">
+                        The deck was shuffled for Step 3, so these are still in it, shown in plant order.
+                    </div>
+                    <div v-else class="deck-info-note">Top of this group first; the last card is the very bottom.</div>
+                </template>
+            </div>
+        </div>
+
         <!-- Sole-buyer confirmation: choosing a plant when you're the only remaining
              buyer purchases it outright, so confirm before committing. -->
         <div v-if="G && soleBuyerPlant" class="modal visible">
@@ -1099,69 +1125,84 @@
             </div>
         </div>
 
+        <!-- Final standings: one row per player, so any number of players fits a phone. -->
         <div v-if="G && gameEnded(G)" :class="['modal', { visible: endScoreVisible }]">
-            <div class="modal-content">
+            <div class="modal-content result-modal">
                 <span class="close" @click="endScoreVisible = false">&times;</span>
                 <div class="modal-title">Final Score</div>
                 <div class="table-scroll">
-                    <table class="final-score-table">
-                        <tr>
-                            <th><div>Player</div></th>
-                            <th v-for="player in sortedPlayers" :key="'FS' + player.id">
-                                <div
-                                    :style="{
-                                        backgroundColor: playerColors[player.id],
-                                        color: colorText(playerColors[player.id]),
-                                    }"
-                                >
-                                    {{ player.name }}
-                                </div>
-                            </th>
-                        </tr>
-                        <tr data-final-place>
-                            <td>Place</td>
-                            <td v-for="player in sortedPlayers" :key="'FP' + player.id">
-                                <div>{{ placeLabel(player) }}</div>
-                            </td>
-                        </tr>
-                        <tr v-for="(cat, i) in ['Cities Powered', 'Money', 'Total Cities']" :key="'FC_' + cat">
-                            <td>{{ cat }}</td>
-                            <td v-for="player in sortedPlayers" :key="'FS' + player.id + i">
-                                <div>
-                                    {{ i == 0 ? player.citiesPowered : i == 1 ? player.money : player.cities.length }}
-                                </div>
-                            </td>
-                        </tr>
+                    <table class="result-table standings-table">
+                        <thead>
+                            <tr>
+                                <th>Place</th>
+                                <th class="result-player">Player</th>
+                                <th>Cities Powered</th>
+                                <th>Money</th>
+                                <th>Total Cities</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr
+                                v-for="player in sortedPlayers"
+                                :key="'FS' + player.id"
+                                :class="{ 'result-winner': finalRanking(player).ranking == 1 }"
+                            >
+                                <td data-final-place class="result-place">{{ placeLabel(player) }}</td>
+                                <td class="result-player">
+                                    <span
+                                        class="result-chip"
+                                        data-bgs-player
+                                        :title="player.name"
+                                        :style="{
+                                            backgroundColor: playerColors[player.id],
+                                            color: colorText(playerColors[player.id]),
+                                        }"
+                                        >{{ player.name }}</span
+                                    >
+                                </td>
+                                <td>{{ player.citiesPowered }}</td>
+                                <td>{{ player.money }}</td>
+                                <td>{{ player.cities.length }}</td>
+                            </tr>
+                        </tbody>
                     </table>
                 </div>
             </div>
         </div>
 
+        <!-- Game stats: a row per statistic and a column per player, with the labels pinned
+             while the players scroll sideways on narrow screens. -->
         <div v-if="G && gameEnded(G)" :class="['modal', { visible: spendingVisible }]">
-            <div class="modal-content">
+            <div class="modal-content result-modal">
                 <span class="close" @click="spendingVisible = false">&times;</span>
-                <div class="modal-title">Spending</div>
+                <div class="modal-title">Game Stats</div>
                 <div class="table-scroll">
-                    <table class="spending-table">
-                        <tr>
-                            <th><div>Player</div></th>
-                            <th v-for="player in sortedPlayers" :key="'FS' + player.id">
-                                <div
-                                    :style="{
-                                        backgroundColor: playerColors[player.id],
-                                        color: colorText(playerColors[player.id]),
-                                    }"
-                                >
-                                    {{ player.name }}
-                                </div>
-                            </th>
-                        </tr>
-                        <tr v-for="row in spendingRows" :key="'FC_' + row.label">
-                            <td>{{ row.label }}</td>
-                            <td v-for="player in sortedPlayers" :key="'FS' + player.id + row.label">
-                                <div>{{ row.value(player) }}</div>
-                            </td>
-                        </tr>
+                    <table class="result-table stats-table">
+                        <thead>
+                            <tr>
+                                <th class="result-label"></th>
+                                <th v-for="player in sortedPlayers" :key="'GS' + player.id">
+                                    <span
+                                        class="result-chip"
+                                        data-bgs-player
+                                        :title="player.name"
+                                        :style="{
+                                            backgroundColor: playerColors[player.id],
+                                            color: colorText(playerColors[player.id]),
+                                        }"
+                                        >{{ player.name }}</span
+                                    >
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="row in spendingRows" :key="'GS_' + row.label">
+                                <td class="result-label">{{ row.label }}</td>
+                                <td v-for="player in sortedPlayers" :key="'GS' + player.id + row.label">
+                                    {{ row.value(player) }}
+                                </td>
+                            </tr>
+                        </tbody>
                     </table>
                 </div>
             </div>
@@ -1348,7 +1389,7 @@ import { resolvePlayerColors, colorText } from '../player-colors';
 import InlineLog from './InlineLog.vue';
 import { MAX_ANALYSIS_MONEY } from 'powergrid-engine/src/analysis-money';
 import { Vue, Component, Prop, Watch, Provide, ProvideReactive, Ref } from 'vue-property-decorator';
-import { MoveName, ended, playersSortedByScore, reconstructState } from 'powergrid-engine';
+import { MoveName, deckBottomPlants, deckBottomShuffled, ended, playersSortedByScore, reconstructState } from 'powergrid-engine';
 import type { GameState, LogItem, Move, Player } from 'powergrid-engine';
 import { deckBuildText, DeckBuildText } from 'powergrid-engine/src/deckBuildText';
 import { plantLabel } from 'powergrid-engine/src/powerPlants';
@@ -1401,6 +1442,9 @@ import {
     planMove,
     replayRoundPlan,
     RoundPlan,
+    FuelTarget,
+    planFuel,
+    plannedFuelCost,
 } from 'powergrid-engine/src/planning';
 import { PhasePlan, PremoveCommand, canQueuePhases } from 'powergrid-engine/src/premoves';
 import { completedPhases, entriesAfterUndo, powerFreePlants } from '../util/round-plan';
@@ -1418,6 +1462,7 @@ import {
 } from 'powergrid-engine/src/gamestate';
 import { City, maps, mapsRecharged } from 'powergrid-engine/src/maps';
 import { formatDuration } from '../util/time';
+import { detectFoldableModel, isFoldablePhone } from '../util/foldable';
 import { replayStats, returnOnPlantSpend, revenueShare, ReplayStats } from '../util/game-stats';
 import { HolidayDecorations, inHolidaySeason, nextHolidaySetting } from '../util/holiday';
 import {
@@ -2095,6 +2140,22 @@ export default class Game extends Vue {
     pendingPlanId = '';
     pendingPlanIsCancel = false;
     pendingPlanTimer: ReturnType<typeof setTimeout> | undefined;
+    // The most queued fuel may cost; null follows today's cost.
+    fuelCap: number | null = null;
+
+    /** Plants known to sit under the deck, the very bottom card last. */
+    get deckBottom(): PowerPlant[] {
+        return this.G ? deckBottomPlants(this.G) : [];
+    }
+
+    /** After the Step 3 shuffle the bottom plants are still in the deck, but in no known place. */
+    get deckShuffled(): boolean {
+        return !!this.G && deckBottomShuffled(this.G);
+    }
+
+    get hasDeckInfo(): boolean {
+        return this.G?.options.variant == 'recharged' || this.deckBottom.length > 0;
+    }
 
     get canPlanRound(): boolean {
         return (
@@ -2150,18 +2211,49 @@ export default class Game extends Vue {
             this.roundPlan.state.round !== this.committedState.round
         )
             return false;
-        const phases = completedPhases(this.roundPlan);
+        const phases = completedPhases(this.roundPlan, this.currentFuelCap);
         return (
             phases.length > 0 &&
             !isEqual(phases, this.myPhaseQueue?.phases) &&
             canQueuePhases(this.committedState, this.player!, phases)
         );
     }
+    /** The plan is buying fuel now, so the 0 / Power / Double Power buttons apply. */
+    get fuelPhase(): boolean {
+        return !!this.roundPlan && !this.roundPlan.finished && this.roundPlan.state.phase === Phase.Resources;
+    }
+    get fuelPlanned(): boolean {
+        return !!this.roundPlan?.entries.some((e) => e.phase === Phase.Resources);
+    }
+    /** What the planned fuel costs at today's prices. */
+    get fuelCost(): number {
+        if (!this.roundPlan || !this.planningBase || !this.fuelPlanned) return 0;
+        try {
+            return plannedFuelCost(this.planningBase, this.roundPlan);
+        } catch {
+            return 0;
+        }
+    }
+    /** The cap sent with queued fuel: what the player typed, never below today's cost. */
+    get currentFuelCap(): number {
+        return Math.max(this.fuelCost, Number.isFinite(this.fuelCap) ? this.fuelCap! : 0);
+    }
+    planFuelTarget(target: FuelTarget) {
+        if (!this.roundPlan || !this.planningBase || !this.fuelPhase) return;
+        try {
+            this.roundPlan = planFuel(this.planningBase, this.roundPlan, target);
+            this.fuelCap = null;
+            this.planningError = '';
+            this.showPlan();
+        } catch (error) {
+            this.planningError = String(error instanceof Error ? error.message : error);
+        }
+    }
     get planPlaysNow(): boolean {
         return (
             !!this.roundPlan &&
             !!this.committedState?.currentPlayers.includes(this.player!) &&
-            completedPhases(this.roundPlan)[0]?.phase === this.committedState.phase
+            completedPhases(this.roundPlan, this.currentFuelCap)[0]?.phase === this.committedState.phase
         );
     }
     get queueHint(): string {
@@ -2207,7 +2299,7 @@ export default class Game extends Vue {
     }
     submitRoundPlan() {
         if (!this.canQueueRound) return;
-        this.sendPhasePlan(completedPhases(this.roundPlan!));
+        this.sendPhasePlan(completedPhases(this.roundPlan!, this.currentFuelCap));
     }
     cancelPhasePlan() {
         this.sendPhasePlan([], true);
@@ -3929,7 +4021,8 @@ export default class Game extends Vue {
     }
 
     private shouldStack(): boolean {
-        return this.isPortraitViewport();
+        // Foldable phones keep the phone layout at every size, folded or open (see util/foldable).
+        return isFoldablePhone() || this.isPortraitViewport();
     }
 
     relayout() {
@@ -4590,6 +4683,9 @@ export default class Game extends Vue {
     };
 
     mounted() {
+        // Chrome hides the phone model from the user agent; when asking for it
+        // shows a foldable, switch to the phone layout.
+        detectFoldableModel().then((found) => found && this.scheduleRelayout());
         window.addEventListener('resize', this.onViewportResize);
         window.addEventListener('orientationchange', this.onViewportResize);
         window.addEventListener('load', this.onViewportResize);
@@ -5022,36 +5118,74 @@ text {
     }
 }
 
-.final-score-table,
-.spending-table {
-    margin: auto;
-    border: 1px solid black;
+// The post-game popups: compact, readable tables in the board's sans-serif type.
+.result-modal {
+    width: 720px;
+    font-family: Arial, sans-serif;
+}
+.result-table {
+    margin: 0 auto;
+    border-collapse: collapse;
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
 
-    tr {
-        td,
-        th {
-            border: 1px solid black;
-            text-align: center;
-            overflow: hidden;
-            text-overflow: ellipsis;
-
-            div {
-                width: 120px;
-                line-height: 38px;
-            }
-        }
-
-        td:first-child,
-        th:first-child {
-            position: sticky;
-            left: 0;
-            background-color: #fefefe;
-            box-shadow: 2px 0 3px -1px rgba(0, 0, 0, 0.3);
-
-            div {
-                width: 250px;
-            }
-        }
+    th,
+    td {
+        padding: 7px 10px;
+        text-align: center;
+        border-bottom: 1px solid #ddd;
+        white-space: nowrap;
+    }
+    th {
+        font-size: 13px;
+        font-weight: 700;
+        color: #444;
+        white-space: normal;
+        vertical-align: bottom;
+    }
+    tbody tr:nth-child(even) td {
+        background-color: #f6f6f6;
+    }
+    .result-chip {
+        display: inline-block;
+        max-width: 140px;
+        padding: 3px 8px;
+        border-radius: 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        vertical-align: middle;
+        font-weight: 700;
+        font-size: 14px;
+    }
+}
+.standings-table {
+    .result-player {
+        text-align: left;
+    }
+    .result-place {
+        font-weight: 700;
+    }
+    .result-winner td {
+        background-color: #fff6cc !important;
+    }
+}
+.stats-table {
+    .result-label {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        min-width: 120px;
+        max-width: 170px;
+        white-space: normal;
+        text-align: left;
+        font-weight: 700;
+        font-size: 13px;
+        background-color: #fefefe;
+        box-shadow: 2px 0 3px -2px rgba(0, 0, 0, 0.25);
+    }
+    tbody tr:nth-child(even) .result-label {
+        background-color: #f6f6f6;
     }
 }
 
@@ -5062,29 +5196,23 @@ text {
         padding: 10px;
     }
 
-    .final-score-table,
-    .spending-table {
-        tr {
-            td,
-            th {
-                div {
-                    width: auto;
-                    min-width: 60px;
-                    padding: 0 6px;
-                    line-height: 32px;
-                }
-            }
+    .result-table {
+        font-size: 14px;
 
-            td:first-child,
-            th:first-child {
-                div {
-                    width: auto;
-                    min-width: 0;
-                    max-width: 38vw;
-                    text-align: left;
-                }
-            }
+        th,
+        td {
+            padding: 6px 5px;
         }
+        .result-chip {
+            max-width: 84px;
+            font-size: 13px;
+            padding: 2px 6px;
+        }
+    }
+    .stats-table .result-label {
+        min-width: 86px;
+        max-width: 104px;
+        font-size: 12px;
     }
 
     .payment-table {
@@ -5116,18 +5244,26 @@ text {
 .deck-info-button:focus-visible {
     outline: 2px solid black;
 }
-.deck-info {
-    box-sizing: border-box;
-    height: 100%;
-    padding: 4px 6px;
-    border: 1.5px solid black;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.95);
-    color: black;
-    font-family: Arial, sans-serif;
-    font-size: 12px;
-    line-height: 1.3;
-    cursor: pointer;
+.deck-info-modal {
+    width: 420px;
+    font-size: 16px;
+}
+.deck-info-line {
+    margin: 4px 0;
+}
+.deck-info-heading {
+    margin: 12px 0 6px;
+    font-weight: 700;
+}
+.deck-bottom-cards {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+.deck-info-note {
+    margin-top: 6px;
+    font-size: 13px;
+    color: #444;
 }
 /* Your house skin button and its picker (the same look as the board options beside them). */
 .house-look-button {

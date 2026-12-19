@@ -137,8 +137,9 @@ describe('game stats', () => {
     });
 
     it('splits the income into shares and relates it to plant and fuel spending', () => {
-        const shares = state.players.map((p: any) => parseInt(revenueShare(state, p)));
-        expect(Math.abs(shares.reduce((a: number, b: number) => a + b, 0) - 100)).to.be.at.most(2);
+        state.players.forEach((p: any) => expect(revenueShare(state, p)).to.match(/^\d+\.\d%$/));
+        const shares = state.players.map((p: any) => parseFloat(revenueShare(state, p)));
+        expect(Math.abs(shares.reduce((a: number, b: number) => a + b, 0) - 100)).to.be.at.most(0.2);
         const p = state.players[0];
         expect(returnOnPlantSpend(p)).to.equal(
             (p.totalIncome / (p.totalSpentPlants + p.totalSpentResources)).toFixed(2) + '×'

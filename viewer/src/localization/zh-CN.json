@@ -2096,6 +2096,7 @@
     "Plan fuel, cities and powering for this round": "规划本轮燃料、建造与供电",
     "Power": "供电",
     "Double Power": "双倍供电",
+    "or tap the market to pick your own": "或点击市场自行挑选",
     "Spend at most $": "最多花费 $",
     "(${p0} now)": "（现在 ${p0}）",
     "Enough fuel to run every plant once": "足够每座电厂运转一次的燃料",

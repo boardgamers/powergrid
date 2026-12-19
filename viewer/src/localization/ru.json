@@ -2096,6 +2096,7 @@
     "Plan fuel, cities and powering for this round": "Спланируйте топливо, города и энергоснабжение на этот раунд",
     "Power": "Снабжение",
     "Double Power": "Двойное снабжение",
+    "or tap the market to pick your own": "или нажмите на рынок, чтобы выбрать самому",
     "Spend at most $": "Потратить не больше $",
     "(${p0} now)": "(сейчас ${p0})",
     "Enough fuel to run every plant once": "Топлива на один запуск каждой электростанции",

@@ -21,6 +21,7 @@
                     >
                         Double Power
                     </button>
+                    <span class="muted">or tap the market to pick your own</span>
                 </div>
                 <label v-if="fuelPlanned" class="planner-controls fuel-cap">
                     <span>Spend at most $</span>

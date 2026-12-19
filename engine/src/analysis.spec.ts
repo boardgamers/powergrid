@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import 'mocha';
 import seedrandom from 'seedrandom';
 import { createAnalysisScenario } from './analysis';
+import { deckBottomPlants } from './deck-history';
 import { ended, moveAI, reconstructState, setup, stripSecret } from './engine';
 import { GameState } from './gamestate';
 import { maps } from './maps';
@@ -104,4 +105,27 @@ describe('public replay of shuffled decks', function () {
                 Math.random = random;
             }
         });
+});
+
+describe('deck bottom plants', () => {
+    it('lists the plants put under the deck until they are drawn or Step 3 shuffles them in', () => {
+        const random = Math.random;
+        Math.random = seedrandom('bottom');
+        try {
+            let live = setup(4, { map: 'Germany', variant: 'recharged', fastBid: true }, 'bottom');
+            let seenBottom = false;
+            for (let step = 0; step < 900 && !ended(live); step++) {
+                const bottom = deckBottomPlants(live);
+                const physical = live.powerPlantsDeck.map((p) => p.number);
+                // The listed plants are the real bottom of the deck, in order.
+                expect(physical.slice(physical.length - bottom.length)).to.deep.equal(bottom);
+                if (live.step === 3) expect(bottom).to.deep.equal([]);
+                seenBottom = seenBottom || bottom.length > 0;
+                live = moveAI(live, live.currentPlayers[0]);
+            }
+            expect(seenBottom).to.equal(true);
+        } finally {
+            Math.random = random;
+        }
+    });
 });

@@ -197,9 +197,10 @@
                         {{ G.cardsLeft }}
                     </text>
                     <!-- A tap target for touch screens, which never show the card's tooltip:
-                         whether the next card is an initial plant (Recharged's darker card back). -->
+                         whether the next card is an initial plant (Recharged's darker card back),
+                         and the plants known to sit at the bottom of the deck. -->
                     <g
-                        v-if="G.options.variant == 'recharged'"
+                        v-if="hasDeckInfo"
                         class="deck-info-button"
                         data-deck-info
                         role="button"
@@ -226,17 +227,23 @@
                         </text>
                     </g>
                     <foreignObject
-                        v-if="deckInfoOpen && G.options.variant == 'recharged'"
+                        v-if="deckInfoOpen && hasDeckInfo"
                         x="0"
                         y="18"
                         width="130"
-                        height="60"
+                        :height="deckInfoHeight"
                         @click="deckInfoOpen = false"
                     >
                         <div xmlns="http://www.w3.org/1999/xhtml" class="deck-info">
                             <div>{{ G.cardsLeft }} cards left</div>
-                            <div v-if="G.nextCardWeak">The next card is an initial plant</div>
-                            <div v-else>The next card is not an initial plant</div>
+                            <template v-if="G.options.variant == 'recharged'">
+                                <div v-if="G.nextCardWeak">The next card is an initial plant</div>
+                                <div v-else>The next card is not an initial plant</div>
+                            </template>
+                            <template v-if="deckBottom.length">
+                                <div class="deck-info-heading">Bottom of the deck:</div>
+                                <div data-deck-bottom translate="no">{{ deckBottom.join(', ') }}</div>
+                            </template>
                         </div>
                     </foreignObject>
                 </template>
@@ -1348,7 +1355,7 @@ import { resolvePlayerColors, colorText } from '../player-colors';
 import InlineLog from './InlineLog.vue';
 import { MAX_ANALYSIS_MONEY } from 'powergrid-engine/src/analysis-money';
 import { Vue, Component, Prop, Watch, Provide, ProvideReactive, Ref } from 'vue-property-decorator';
-import { MoveName, ended, playersSortedByScore, reconstructState } from 'powergrid-engine';
+import { MoveName, deckBottomPlants, ended, playersSortedByScore, reconstructState } from 'powergrid-engine';
 import type { GameState, LogItem, Move, Player } from 'powergrid-engine';
 import { deckBuildText, DeckBuildText } from 'powergrid-engine/src/deckBuildText';
 import { plantLabel } from 'powergrid-engine/src/powerPlants';
@@ -2096,6 +2103,23 @@ export default class Game extends Vue {
     pendingPlanId = '';
     pendingPlanIsCancel = false;
     pendingPlanTimer: ReturnType<typeof setTimeout> | undefined;
+
+    /** Plants known to sit under the deck, the very bottom card last. */
+    get deckBottom(): number[] {
+        return this.G ? deckBottomPlants(this.G) : [];
+    }
+
+    get hasDeckInfo(): boolean {
+        return this.G?.options.variant == 'recharged' || this.deckBottom.length > 0;
+    }
+
+    /** The panel grows with its lines: about 18 characters fit across it. */
+    get deckInfoHeight(): number {
+        let lines = 1;
+        if (this.G?.options.variant == 'recharged') lines += 2;
+        if (this.deckBottom.length) lines += 1 + Math.ceil(this.deckBottom.join(', ').length / 18);
+        return 10 + lines * 16;
+    }
 
     get canPlanRound(): boolean {
         return (
@@ -5120,6 +5144,10 @@ text {
 }
 .deck-info-button:focus-visible {
     outline: 2px solid black;
+}
+.deck-info-heading {
+    margin-top: 2px;
+    font-weight: 700;
 }
 .deck-info {
     box-sizing: border-box;

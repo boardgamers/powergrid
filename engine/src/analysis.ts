@@ -1,5 +1,6 @@
 import seedrandom from 'seedrandom';
 import { availableMoves } from './available-moves';
+import { publicDeckHistory } from './deck-history';
 import {
     originalTopPlants,
     QUEBEC_RECHARGED_TOP_PLANTS,
@@ -11,7 +12,7 @@ import {
 import { defaultSetupDeck, reconstructState, setup, stripSecret } from './engine';
 import { GameState, PowerPlant, PowerPlantType, SingleDeck } from './gamestate';
 import { chileSetAsideFromLog } from './maps/chile';
-import { gameDeck, isEcological, isPlugPlant, labelledPlant, plantCatalogue, PLANT_LABEL_PATTERN } from './powerPlants';
+import { gameDeck, isEcological, isPlugPlant, plantCatalogue } from './powerPlants';
 import { shuffle } from './utils';
 
 /** Unknown cards come from the published catalogue, never the live draw pile. */
@@ -77,49 +78,9 @@ export function createAnalysisScenario(
     }
     const byNumber = (number: number) => catalogue.find((p) => p.number === number)!;
     const seen = new Set([...s.knownPowerPlantDeck, ...s.knownPowerPlantDeckStep3].map((p) => p.number));
-    const bottom: number[] = [];
     // Rotation events are public. A later draw consumes that card; Step 3 shuffles
     // the surviving rotations back into the unknown pool.
-    const recycled = new Set<number>();
-    const recyclePile: number[] = [];
-    for (const entry of s.log) {
-        if (entry.type !== 'event') continue;
-        const setAside = new RegExp(`Setting Power Plant ${PLANT_LABEL_PATTERN} aside on the recycle pile`).exec(
-            entry.event
-        );
-        if (setAside) recyclePile.push(labelledPlant(setAside[1], setAside[2]));
-        if (/reshuffling the recycle pile/.test(entry.event)) {
-            recyclePile.forEach((number) => recycled.add(number));
-            recyclePile.length = 0;
-        }
-        if (
-            /Step 3 will begin|Starting Step 3|reshuffling the recycle pile|Step 2 will begin next phase, discarding/.test(
-                entry.event
-            )
-        ) {
-            bottom.forEach((number) => recycled.add(number));
-            bottom.length = 0;
-        }
-        const rotation = new RegExp(
-            `(?:Putting|Sending) Power Plant ${PLANT_LABEL_PATTERN} (?:on|to) the bottom of the deck`
-        ).exec(entry.event);
-        if (rotation) {
-            const number = labelledPlant(rotation[1], rotation[2]);
-            const i = bottom.indexOf(number);
-            if (i >= 0) bottom.splice(i, 1);
-            bottom.push(number);
-            recycled.delete(number);
-        }
-        const drawn = new RegExp(`Power Plant ${PLANT_LABEL_PATTERN} (?:drawn from the deck|discarded\\.)`, 'i').exec(
-            entry.event
-        );
-        if (drawn) {
-            const number = labelledPlant(drawn[1], drawn[2]);
-            const i = bottom.indexOf(number);
-            if (i >= 0) bottom.splice(i, 1);
-            recycled.delete(number);
-        }
-    }
+    const { bottom, recycled } = publicDeckHistory(s.log);
     const unavailable = new Set(
         [
             ...s.actualMarket,

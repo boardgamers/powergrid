@@ -26,8 +26,14 @@
                 :pending="!!pendingPlanId"
                 :error="planningError"
                 :live-changed="planningChanged"
+                :fuel-phase="fuelPhase"
+                :fuel-planned="fuelPlanned"
+                :fuel-cost="fuelCost"
+                :fuel-cap="currentFuelCap"
                 @queue="submitRoundPlan"
                 @cancel="cancelPhasePlan"
+                @fuel="planFuelTarget"
+                @fuel-cap="fuelCap = $event"
             />
         </div>
         <svg
@@ -740,7 +746,7 @@
                         roundPlan
                             ? 'Return to live game'
                             : canPreparePremoves
-                            ? 'Plan cities and powering for this round'
+                            ? 'Plan fuel, cities and powering for this round'
                             : 'Simulate the rest of this round with the game controls'
                     "
                     :active="!!roundPlan"
@@ -1433,6 +1439,9 @@ import {
     planMove,
     replayRoundPlan,
     RoundPlan,
+    FuelTarget,
+    planFuel,
+    plannedFuelCost,
 } from 'powergrid-engine/src/planning';
 import { PhasePlan, PremoveCommand, canQueuePhases } from 'powergrid-engine/src/premoves';
 import { completedPhases, entriesAfterUndo, powerFreePlants } from '../util/round-plan';
@@ -2128,6 +2137,8 @@ export default class Game extends Vue {
     pendingPlanId = '';
     pendingPlanIsCancel = false;
     pendingPlanTimer: ReturnType<typeof setTimeout> | undefined;
+    // The most queued fuel may cost; null follows today's cost.
+    fuelCap: number | null = null;
 
     /** Plants known to sit under the deck, the very bottom card last. */
     get deckBottom(): PowerPlant[] {
@@ -2192,18 +2203,49 @@ export default class Game extends Vue {
             this.roundPlan.state.round !== this.committedState.round
         )
             return false;
-        const phases = completedPhases(this.roundPlan);
+        const phases = completedPhases(this.roundPlan, this.currentFuelCap);
         return (
             phases.length > 0 &&
             !isEqual(phases, this.myPhaseQueue?.phases) &&
             canQueuePhases(this.committedState, this.player!, phases)
         );
     }
+    /** The plan is buying fuel now, so the 0 / Power / Double Power buttons apply. */
+    get fuelPhase(): boolean {
+        return !!this.roundPlan && !this.roundPlan.finished && this.roundPlan.state.phase === Phase.Resources;
+    }
+    get fuelPlanned(): boolean {
+        return !!this.roundPlan?.entries.some((e) => e.phase === Phase.Resources);
+    }
+    /** What the planned fuel costs at today's prices. */
+    get fuelCost(): number {
+        if (!this.roundPlan || !this.planningBase || !this.fuelPlanned) return 0;
+        try {
+            return plannedFuelCost(this.planningBase, this.roundPlan);
+        } catch {
+            return 0;
+        }
+    }
+    /** The cap sent with queued fuel: what the player typed, never below today's cost. */
+    get currentFuelCap(): number {
+        return Math.max(this.fuelCost, Number.isFinite(this.fuelCap) ? this.fuelCap! : 0);
+    }
+    planFuelTarget(target: FuelTarget) {
+        if (!this.roundPlan || !this.planningBase || !this.fuelPhase) return;
+        try {
+            this.roundPlan = planFuel(this.planningBase, this.roundPlan, target);
+            this.fuelCap = null;
+            this.planningError = '';
+            this.showPlan();
+        } catch (error) {
+            this.planningError = String(error instanceof Error ? error.message : error);
+        }
+    }
     get planPlaysNow(): boolean {
         return (
             !!this.roundPlan &&
             !!this.committedState?.currentPlayers.includes(this.player!) &&
-            completedPhases(this.roundPlan)[0]?.phase === this.committedState.phase
+            completedPhases(this.roundPlan, this.currentFuelCap)[0]?.phase === this.committedState.phase
         );
     }
     get queueHint(): string {
@@ -2249,7 +2291,7 @@ export default class Game extends Vue {
     }
     submitRoundPlan() {
         if (!this.canQueueRound) return;
-        this.sendPhasePlan(completedPhases(this.roundPlan!));
+        this.sendPhasePlan(completedPhases(this.roundPlan!, this.currentFuelCap));
     }
     cancelPhasePlan() {
         this.sendPhasePlan([], true);

@@ -8,8 +8,10 @@ import { Move, MoveName, Moves } from './move';
 import { copyState, nextPlanningPhase, planningPhase, roundPhases } from './planning';
 
 export interface PhasePlan {
-    phase: Phase.Building | Phase.Bureaucracy;
+    phase: Phase.Resources | Phase.Building | Phase.Bureaucracy;
     moves: Move[];
+    /** Resources only: the most the queued fuel may cost when it is bought. */
+    maxSpend?: number;
 }
 export interface PremovePlan {
     round: number;
@@ -45,10 +47,14 @@ export function isPremoveCommand(value: unknown): value is PremoveCommand {
 export function canManagePremoves(G: GameState, seat: number): boolean {
     return !!G.players[seat] && !G.players[seat].isDropped && G.phase !== Phase.GameEnd;
 }
-/** Resource and plant purchases are only simulated; queueing starts after resource buying. */
+/**
+ * Plant purchases are only simulated; queueing starts once the player's auction is over.
+ * While fuel is still to buy, a queue must start with it, so its money is the money left.
+ */
 export function canQueuePhases(G: GameState, seat: number, phases: PhasePlan[]): boolean {
     const next = nextPlanningPhase(G, seat);
-    if (!next || roundPhases.indexOf(next) < roundPhases.indexOf(Phase.Building)) return false;
+    if (!next || roundPhases.indexOf(next) < roundPhases.indexOf(Phase.Resources)) return false;
+    if (next === Phase.Resources && phases.length && phases[0].phase !== Phase.Resources) return false;
     return phases.every((p) => roundPhases.indexOf(p.phase) >= roundPhases.indexOf(next));
 }
 function resolveMove(G: GameState, seat: number, move: Move): Move {
@@ -75,25 +81,33 @@ function resolveMove(G: GameState, seat: number, move: Move): Move {
     return { name: move.name, data: copyState(move.data) } as Move;
 }
 function validateShape(phases: PhasePlan[]) {
-    assert(Array.isArray(phases) && phases.length <= 2, 'Queue at most building and powering for this round.');
+    assert(Array.isArray(phases) && phases.length <= 3, 'Queue at most fuel, building and powering for this round.');
     let previous = -1;
     for (const phase of phases) {
-        const index = [Phase.Building, Phase.Bureaucracy].indexOf(phase.phase);
-        assert(index > previous, 'Queued phases must be building, then powering, without duplicates.');
+        const index = [Phase.Resources, Phase.Building, Phase.Bureaucracy].indexOf(phase.phase);
+        assert(index > previous, 'Queued phases must be fuel, building, then powering, without duplicates.');
         previous = index;
         assert(Array.isArray(phase.moves) && phase.moves.length > 0 && phase.moves.length <= 64, 'Invalid phase plan.');
         phase.moves.forEach((move, i) => {
             const expected =
                 i === phase.moves.length - 1
                     ? MoveName.Pass
+                    : phase.phase === Phase.Resources
+                    ? MoveName.BuyResource
                     : phase.phase === Phase.Building
                     ? MoveName.Build
                     : MoveName.UsePowerPlant;
             assert(
                 move && move.name === expected,
-                'Finish each phase with Done. Only cities and powering can be queued.'
+                'Finish each phase with Done. Only fuel, cities and powering can be queued.'
             );
         });
+        if (phase.phase === Phase.Resources) {
+            assert(
+                Number.isSafeInteger(phase.maxSpend) && phase.maxSpend! >= 0 && phase.maxSpend! <= 10000,
+                'Set the most the fuel may cost.'
+            );
+        } else assert(phase.maxSpend === undefined, 'Only fuel takes a spending cap.');
     }
 }
 export function setPremoves(G: GameState, command: PremoveCommand, seat: number) {
@@ -113,10 +127,14 @@ export function setPremoves(G: GameState, command: PremoveCommand, seat: number)
     assert(command.revision === (old?.revision || 0), 'Your queue changed. Refresh it before editing.');
     validateShape(command.phases);
     if (command.phases.length) {
-        assert(canQueuePhases(G, seat, command.phases), 'Finish buying resources before queueing cities or powering.');
+        assert(
+            canQueuePhases(G, seat, command.phases),
+            'Finish your auction before queueing, and queue your fuel before your cities or powering.'
+        );
         const probe = copyState(G);
         for (const phase of command.phases) {
             planningPhase(probe, seat, phase.phase);
+            const money = probe.players[seat].money;
             for (const move of phase.moves.slice(0, -1)) {
                 const resolved = resolveMove(probe, seat, move);
                 probe.players[seat].availableMoves = availableMoves(probe, probe.players[seat]);
@@ -124,6 +142,13 @@ export function setPremoves(G: GameState, command: PremoveCommand, seat: number)
                 play(probe, resolved, seat, { updateBuildingMarket: false });
             }
             resolveMove(probe, seat, phase.moves[phase.moves.length - 1]);
+            if (phase.phase === Phase.Resources) {
+                const cost = money - probe.players[seat].money;
+                assert(
+                    cost <= phase.maxSpend!,
+                    `This fuel costs $${cost} now, more than your cap of $${phase.maxSpend}.`
+                );
+            }
         }
     }
     state.plans[seat] = {
@@ -133,6 +158,7 @@ export function setPremoves(G: GameState, command: PremoveCommand, seat: number)
         phases: copyState(command.phases).map((p) => ({
             phase: p.phase,
             moves: p.moves.map((m) => ({ name: m.name, data: m.data } as Move)),
+            ...(p.phase === Phase.Resources ? { maxSpend: p.maxSpend } : {}),
         })),
     };
     state.liveUpdate = true;
@@ -170,6 +196,7 @@ export function runPremoves(initial: GameState, serverTime?: number): GameState 
         try {
             assert(phase.phase === G.phase, 'The planned phase has already passed.');
             let probe = copyState(G);
+            const money = probe.players[seat].money;
             let increments = 0;
             for (const move of phase.moves) {
                 const resolved = resolveMove(probe, seat, move);
@@ -177,11 +204,20 @@ export function runPremoves(initial: GameState, serverTime?: number): GameState 
                 probe = play(probe, { ...resolved, serverTime }, seat);
                 if (probe.newTurn !== false) increments++;
             }
+            if (phase.phase === Phase.Resources) {
+                const cost = money - probe.players[seat].money;
+                assert(
+                    cost <= phase.maxSpend!,
+                    `the fuel would cost $${cost}, more than your cap of $${phase.maxSpend}.`
+                );
+            }
             const completed = automation(probe).plans[seat];
             completed.phases.shift();
             completed.revision++;
             completed.notice =
-                phase.phase === Phase.Building
+                phase.phase === Phase.Resources
+                    ? 'Your queued fuel was bought.'
+                    : phase.phase === Phase.Building
                     ? 'Your queued cities were built.'
                     : 'Your queued plants powered cities.';
             if (!alreadyCreditedPowering(G, seat, G.phase, G.round)) automation(probe).increments[seat] += increments;

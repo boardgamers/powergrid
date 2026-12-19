@@ -4,7 +4,7 @@ import { availableMoves } from './available-moves';
 import { setup, stripSecret } from './engine';
 import { GameState, Phase } from './gamestate';
 import { Move, MoveName } from './move';
-import { copyState, planMove, replayRoundPlan, startRoundPlan } from './planning';
+import { copyState, planFuel, planMove, plannedFuelCost, replayRoundPlan, startRoundPlan } from './planning';
 import { powerPlants } from './powerPlants';
 import { automation, PhasePlan, PremoveCommand, runPremoves } from './premoves';
 const getPowerPlant = (number: number) => copyState(powerPlants.find((p) => p.number === number)!);
@@ -251,5 +251,90 @@ describe('current-round planning and premoves', () => {
         G = await wrapper.move(G, phases[0].moves, 0);
         expect(G.automation!.plans[0].phases.map((p) => p.phase)).to.deep.equal([Phase.Bureaucracy]);
         expect(wrapper.timeIncrements(G)[0]).to.equal(1);
+    });
+});
+
+describe('queued fuel', () => {
+    // Seat 0 still has fuel to buy: coal plant 4 burns 2 coal; plant 13 is wind.
+    function fuelPosition(): GameState {
+        const G = position();
+        G.players[0].passed = false;
+        G.players[0].coalLeft = 0;
+        return G;
+    }
+    function fuelPlan(G: GameState, target: 'none' | 'power' | 'double') {
+        const base = stripSecret(G, 0);
+        const plan = planFuel(base, startRoundPlan(base, 0), target);
+        const moves = plan.entries.map((e) => e.move).concat(pass);
+        return { plan, moves, cost: plannedFuelCost(base, plan) };
+    }
+    // Fuel for full storage, then one city.
+    function fuelThenCity(G: GameState): PhasePlan[] {
+        const base = stripSecret(G, 0);
+        let plan = planMove(planFuel(base, startRoundPlan(base, 0), 'double'), pass);
+        const city = plan.state.players[0].availableMoves!.Build!.slice().sort((a, b) => a.price - b.price)[0];
+        plan = planMove(planMove(plan, { name: MoveName.Build, data: city }), pass);
+        return [Phase.Resources, Phase.Building].map((phase) => ({
+            phase: phase as Phase.Resources | Phase.Building,
+            moves: plan.entries.filter((e) => e.phase === phase).map((e) => e.move),
+            ...(phase === Phase.Resources ? { maxSpend: plannedFuelCost(base, plan) } : {}),
+        }));
+    }
+    const fuelRequest = (moves: Move[], maxSpend: number, requestId = 'fuel') =>
+        request([{ phase: Phase.Resources, moves, maxSpend }], 0, requestId);
+
+    it('buys nothing, one run, or full storage', () => {
+        const G = fuelPosition();
+        expect(fuelPlan(G, 'none').plan.state.players[0].coalLeft).to.equal(0);
+        expect(fuelPlan(G, 'power').plan.state.players[0].coalLeft).to.equal(2);
+        expect(fuelPlan(G, 'double').plan.state.players[0].coalLeft).to.equal(4);
+        // Fuel already held counts: with 2 coal, one run needs nothing more.
+        G.players[0].coalLeft = 2;
+        expect(fuelPlan(G, 'power').plan.entries).to.have.length(0);
+        const { plan, cost } = fuelPlan(G, 'double');
+        expect(plan.state.players[0].coalLeft).to.equal(4);
+        expect(cost).to.equal(70 - plan.state.players[0].money);
+        expect(cost).to.be.greaterThan(0);
+    });
+    it('buys the queued fuel on its turn when it stays within the cap', async () => {
+        const G0 = fuelPosition();
+        const { moves, cost } = fuelPlan(G0, 'double');
+        let G = await wrapper.move(G0, fuelRequest(moves, cost), 0);
+        expect(G.players[0].coalLeft).to.equal(0);
+        G.currentPlayers = [0];
+        G = runPremoves(G);
+        expect(G.players[0].coalLeft).to.equal(4);
+        expect(G.players[0].money).to.equal(70 - cost);
+        expect(automation(G).plans[0].notice).to.equal('Your queued fuel was bought.');
+        expect(automation(G).plans[0].phases).to.have.length(0);
+    });
+    it('cancels the whole queue, buying nothing, when the fuel would cost more than the cap', async () => {
+        const G0 = fuelPosition();
+        let G = await wrapper.move(G0, request(fuelThenCity(G0)), 0);
+        // Another player buys the cheapest coal first, so the same coal now costs more.
+        G.coalMarket -= 3;
+        G.currentPlayers = [0];
+        G = runPremoves(G);
+        expect(G.players[0].coalLeft).to.equal(0);
+        expect(G.players[0].money).to.equal(70);
+        expect(automation(G).plans[0].phases).to.have.length(0);
+        expect(automation(G).plans[0].notice).to.match(/more than your cap/);
+    });
+    it('rejects a cap below the current cost, a missing cap, and cities queued ahead of fuel', async () => {
+        const G0 = fuelPosition();
+        const { moves, cost } = fuelPlan(G0, 'double');
+        for (const phases of [
+            [{ phase: Phase.Resources, moves, maxSpend: cost - 1 }],
+            [{ phase: Phase.Resources, moves }],
+            [fuelThenCity(G0)[1]],
+        ]) {
+            let failed = false;
+            try {
+                await wrapper.move(fuelPosition(), request(phases as PhasePlan[]), 0);
+            } catch {
+                failed = true;
+            }
+            expect(failed, JSON.stringify(phases).slice(0, 80)).to.equal(true);
+        }
     });
 });

@@ -331,6 +331,10 @@ export interface GameState {
     // and second depletions (rotate one to the deck bottom each round), 2 = after
     // the second depletion (whole market buyable, box the smallest each round).
     manhattanDepletion?: number;
+    // Manhattan: the deck ran dry for the second time mid-round. The whole market opens
+    // "starting with the next round", at this round's Bureaucracy; until then the
+    // cheapest four stay the only buyable plants. Absent in games from before the rule fix.
+    manhattanOpenPending?: boolean;
     // Middle East: the Step 3 card has been drawn once, so Step 2 begins at the start
     // of the next phase (see options.middleEastStep3Card).
     middleEastStep2Next?: boolean;

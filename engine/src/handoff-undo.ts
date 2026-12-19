@@ -73,6 +73,7 @@ function information(G: GameState) {
         G.heldPowerPlants,
         G.manhattanRecyclePile,
         G.manhattanDepletion,
+        G.manhattanOpenPending,
     ];
 }
 

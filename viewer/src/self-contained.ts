@@ -33,11 +33,24 @@ function launchSelfContained(selector = '#app') {
     mountSoundTests(emitter);
     installLocalChat(emitter);
 
+    // Sandbox: ?custom=47c27c,,fff9f9 gives seats 1 and 3 those custom colours (as BGS would send them), and
+    // ?colors=1 starts with the colour draft, which skips those seats.
+    const customColors = params.get('custom')
+        ? params
+              .get('custom')!
+              .split(',')
+              .map((color) => (/^[a-f0-9]{6}$/i.test(color) ? `#${color}` : null))
+        : undefined;
+    const colorPreferences = customColors ? { preferredPlayerColors: customColors } : {};
+    // Sandbox: ?lang=ko shows the board in that language (as BGS would send the locale).
+    const locale = params.get('lang') || 'en';
+
     // Sandbox: ?skins=foil,chrome,glitter gives seats 1, 2, 3... those house skins (as BGS would send them).
     const skins = params.get('skins');
     if (skins) {
         emitter.emit('preferences', {
-            locale: 'en',
+            locale,
+            ...colorPreferences,
             bgs: {
                 players: skins.split(',').map((houseEffect) => ({ pro: true, sharedPreferences: { houseEffect } })),
                 playerColors: [],
@@ -51,7 +64,8 @@ function launchSelfContained(selector = '#app') {
         if (name !== 'houseEffect' || typeof value !== 'string') return;
         sandboxSkins[playerIndex] = value;
         emitter.emit('preferences', {
-            locale: 'en',
+            locale,
+            ...colorPreferences,
             bgs: {
                 players: gameState.players.map((_, seat) => ({
                     pro: true,
@@ -63,7 +77,9 @@ function launchSelfContained(selector = '#app') {
     });
     const holiday = params.get('holiday');
     if (holiday === 'on' || holiday === 'calm' || holiday === 'off') {
-        emitter.emit('preferences', { locale: 'en', holidayDecorations: holiday });
+        emitter.emit('preferences', { locale, ...colorPreferences, holidayDecorations: holiday });
+    } else if ((customColors || params.get('lang')) && !skins) {
+        emitter.emit('preferences', { locale, ...colorPreferences });
     }
     // Note: randomizeMap short-circuits region selection in setup(), so ticking
     // both gives a randomized board with no draft. They are alternatives.
@@ -73,11 +89,19 @@ function launchSelfContained(selector = '#app') {
         showMoney: true,
         randomizeMap: params.get('randomize') === '1',
         chooseRegions: params.get('regions') === '1',
+        chooseColors: params.get('colors') === '1',
         alternatePowerPlants: params.get('altdeck') === '1',
         // deck=deck1|deck2|random; altdeck=1 is the legacy Deck 2 switch (Europe/North America only).
         powerPlantDeck: (params.get('deck') || undefined) as PowerPlantDeck | 'random' | undefined,
     };
-    let gameState = setup(Number(params.get('players')) || 6, gameOptions, params.get('seed') || '0');
+    let gameState = setup(
+        Number(params.get('players')) || 6,
+        gameOptions,
+        params.get('seed') || '0',
+        undefined,
+        undefined,
+        customColors
+    );
 
     // ?fullmap=1 shows every region of the map, whatever the player count (layout checks).
     if (params.get('fullmap') === '1') {

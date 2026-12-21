@@ -4921,6 +4921,10 @@ text {
     // the dialog's own header and covered the close button, leaving no way out of the
     // dialog at all.
     z-index: 20;
+    // border-box keeps the overlay exactly as tall as the window. Without it the 10vh of
+    // padding was added on top of the 100%, so the overlay reached 10vh below the window
+    // and the end of a tall dialog (the last rows of Spending) could not be scrolled to.
+    box-sizing: border-box;
     padding-top: 10vh; /* Location of the box */
     left: 0;
     top: 0;

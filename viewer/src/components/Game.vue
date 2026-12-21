@@ -1067,15 +1067,36 @@
             <div class="modal-content">
                 <div class="modal-title">Choose your color</div>
                 <div class="confirm-message">Pick the color you'll play as.</div>
+                <!-- Custom colours already in the game, so the picker can steer clear of them. -->
+                <div v-if="customColorPlayers.length" class="custom-colors-notice" data-custom-colors>
+                    <div>These players already have custom colors:</div>
+                    <div class="custom-colors-chips">
+                        <span
+                            v-for="entry in customColorPlayers"
+                            :key="'CC' + entry.id"
+                            class="custom-color-chip"
+                            :data-bgs-player="entry.id"
+                            :style="{ backgroundColor: entry.color, color: colorText(entry.color) }"
+                            >{{ entry.name }}</span
+                        >
+                    </div>
+                    <div>Please pick a different color, to avoid confusion.</div>
+                    <div v-if="getChooseableColors().some(colorTooClose)" class="custom-colors-mark">
+                        ⚠ marks a color too close to a custom color.
+                    </div>
+                </div>
                 <div class="confirm-buttons">
                     <button
                         v-for="color in getChooseableColors()"
                         :key="color"
-                        class="confirm-button"
+                        :class="['confirm-button', { 'color-too-close': colorTooClose(color) }]"
+                        :data-too-close="colorTooClose(color) ? 'true' : null"
+                        :title="colorTooClose(color) ? 'Too close to a custom color' : null"
                         :style="`background-color: ${color}; color: white; text-shadow: 0 0 3px black;`"
                         @click="chooseColor(color)"
                     >
-                        {{ color }}
+                        <span>{{ color }}</span>
+                        <span v-if="colorTooClose(color)" aria-hidden="true">⚠</span>
                     </button>
                 </div>
             </div>
@@ -1344,7 +1365,7 @@
 <script lang="ts">
 import { isEqual } from 'lodash';
 import './buttons/board-control.css';
-import { resolvePlayerColors, colorText } from '../player-colors';
+import { resolvePlayerColors, colorText, coloursClash, customPlayerColors } from '../player-colors';
 import InlineLog from './InlineLog.vue';
 import { MAX_ANALYSIS_MONEY } from 'powergrid-engine/src/analysis-money';
 import { Vue, Component, Prop, Watch, Provide, ProvideReactive, Ref } from 'vue-property-decorator';
@@ -3366,6 +3387,20 @@ export default class Game extends Vue {
         this.sendMove({ name: MoveName.ChooseColor, data: color });
     }
 
+    /** The other players' custom colours, shown in the colour draft so the picker can steer clear of them. */
+    get customColorPlayers(): { id: number; name: string; color: string }[] {
+        if (!this.G) return [];
+        const custom = customPlayerColors(this.preferences, this.G.setupPlayerColors);
+        return this.G.players
+            .filter((player) => player.id !== this.player && custom[player.id])
+            .map((player) => ({ id: player.id, name: player.name ?? '', color: custom[player.id]! }));
+    }
+
+    /** A colour offered in the draft that would be confused with another player's custom colour. */
+    colorTooClose(color: string): boolean {
+        return this.customColorPlayers.some((entry) => coloursClash(color, entry.color, this.defaultPlayerColors));
+    }
+
     playerHasUsedFreeJump(playerIndex: number): boolean {
         const player = this.G?.players[playerIndex];
         if (!player) return false;
@@ -5109,6 +5144,41 @@ text {
 
 .confirm-button {
     margin: 15px 0 0 15px;
+}
+
+/* The colour draft's notice of custom colours already in the game. */
+.custom-colors-notice {
+    max-width: 440px;
+    margin: 14px auto 0;
+    padding: 10px 14px;
+    border: 2px solid #c98a00;
+    border-radius: 6px;
+    background-color: #fff8e1;
+    color: black;
+    font-size: 1.15em;
+    font-weight: 700;
+    line-height: 1.35;
+    text-align: center;
+}
+.custom-colors-chips {
+    margin: 8px 0;
+}
+.custom-color-chip {
+    display: inline-block;
+    margin: 2px 4px;
+    padding: 3px 12px;
+    border: 1px solid rgba(0, 0, 0, 0.4);
+    border-radius: 14px;
+}
+.custom-colors-mark {
+    margin-top: 4px;
+    font-size: 0.85em;
+    font-weight: 400;
+}
+.confirm-button.color-too-close {
+    opacity: 0.6;
+    outline: 2px dashed #c98a00;
+    outline-offset: 2px;
 }
 </style>
 

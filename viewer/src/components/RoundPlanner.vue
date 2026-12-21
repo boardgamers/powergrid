@@ -2,6 +2,40 @@
     <section class="round-planner" aria-label="Round planning">
         <template v-if="plan">
             <div class="planner-strip">
+                <div v-if="fuelPhase" class="planner-controls fuel-controls" role="group" aria-label="Fuel to buy">
+                    <span>Fuel:</span>
+                    <button data-fuel="none" :disabled="pending" @click="$emit('fuel', 'none')">0</button>
+                    <button
+                        data-fuel="power"
+                        :disabled="pending"
+                        title="Enough fuel to run every plant once"
+                        @click="$emit('fuel', 'power')"
+                    >
+                        Power
+                    </button>
+                    <button
+                        data-fuel="double"
+                        :disabled="pending"
+                        title="Enough fuel to run every plant twice (full storage)"
+                        @click="$emit('fuel', 'double')"
+                    >
+                        Double Power
+                    </button>
+                    <span class="muted">or tap the market to pick your own</span>
+                </div>
+                <label v-if="fuelPlanned" class="planner-controls fuel-cap">
+                    <span>Spend at most $</span>
+                    <input
+                        data-fuel-cap
+                        type="number"
+                        inputmode="numeric"
+                        :min="fuelCost"
+                        step="1"
+                        :value="fuelCap"
+                        @change="$emit('fuel-cap', Number($event.target.value))"
+                    />
+                    <span class="muted">(${{ fuelCost }} now)</span>
+                </label>
                 <div v-if="queueable || hasQueue" class="planner-controls">
                     <button
                         v-if="queueable"
@@ -46,6 +80,11 @@ export default Vue.extend({
         pending: Boolean,
         error: String,
         queueHint: String,
+        // Fuel: the buttons show while the plan is buying resources; the cap once fuel is planned.
+        fuelPhase: Boolean,
+        fuelPlanned: Boolean,
+        fuelCost: { type: Number, default: 0 },
+        fuelCap: { type: Number, default: 0 },
     },
     computed: {
         hasQueue(): boolean {
@@ -115,5 +154,12 @@ button:focus-visible {
 }
 .notice {
     color: #efcb88;
+}
+.fuel-cap input {
+    width: 4.5em;
+    font: inherit;
+    padding: 4px 6px;
+    border: 1px solid #68725f;
+    border-radius: 3px;
 }
 </style>

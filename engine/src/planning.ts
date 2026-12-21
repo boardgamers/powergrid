@@ -2,7 +2,7 @@ import assert from 'assert';
 import { isEqual } from 'lodash';
 import { availableMoves } from './available-moves';
 import { calculateMaxCitiesPowered, endAuction, move as play, powerIncome } from './engine';
-import { GameState, Phase } from './gamestate';
+import { GameState, Phase, PowerPlantType, ResourceType } from './gamestate';
 import { Move, MoveName } from './move';
 
 export const roundPhases = [Phase.Auction, Phase.Resources, Phase.Building, Phase.Bureaucracy];
@@ -202,4 +202,76 @@ export function replayRoundPlan(base: GameState, seat: number, entries: PlannedM
         plan = planMove(plan, entry.move);
     }
     return plan;
+}
+
+export type FuelTarget = 'none' | 'power' | 'double';
+
+/** What the fuel buttons buy: nothing, one run of every fuel plant, or two runs (full storage). */
+export function planFuel(base: GameState, previous: RoundPlan, target: FuelTarget): RoundPlan {
+    assert(
+        !previous.finished && previous.state.phase === Phase.Resources,
+        'Fuel can only be planned while buying resources.'
+    );
+    // Start again from before this phase's buys.
+    let plan = replayRoundPlan(
+        base,
+        previous.seat,
+        previous.entries.filter((e) => e.phase !== Phase.Resources),
+        previous.startPhase
+    );
+    if (target === 'none') return plan;
+    const runs = target === 'double' ? 2 : 1;
+    const player = plan.state.players[plan.seat];
+    const need = (type: PowerPlantType) =>
+        runs * player.powerPlants.filter((p) => p.type === type).reduce((sum, p) => sum + p.cost, 0);
+    const short = (type: PowerPlantType, held: number) => Math.max(0, need(type) - held);
+    const spare = (type: PowerPlantType, held: number) => Math.max(0, held - need(type));
+    const coalSpare = spare(PowerPlantType.Coal, player.coalLeft);
+    const oilSpare = spare(PowerPlantType.Oil, player.oilLeft);
+    const garbageSpare = spare(PowerPlantType.Garbage, player.garbageLeft);
+    const hybridShort = Math.max(0, need(PowerPlantType.Hybrid) - coalSpare - oilSpare);
+    const garbageOilShort = Math.max(
+        0,
+        need(PowerPlantType.GarbageOilHybrid) -
+            garbageSpare -
+            Math.max(0, oilSpare + coalSpare - need(PowerPlantType.Hybrid))
+    );
+    // Buys one token at a time while the market offers it; returns how many it could not buy.
+    const buy = (resource: ResourceType, count: number): number => {
+        let left = count;
+        while (left > 0) {
+            const offer = plan.state.players[plan.seat].availableMoves?.BuyResource?.find(
+                (o) => o.resource === resource
+            );
+            if (!offer) break;
+            plan = planMove(plan, { name: MoveName.BuyResource, data: offer } as Move);
+            left--;
+        }
+        return left;
+    };
+    buy(ResourceType.Coal, short(PowerPlantType.Coal, player.coalLeft));
+    buy(ResourceType.Oil, short(PowerPlantType.Oil, player.oilLeft));
+    buy(ResourceType.Garbage, short(PowerPlantType.Garbage, player.garbageLeft));
+    buy(ResourceType.Uranium, short(PowerPlantType.Uranium, player.uraniumLeft));
+    // Hybrids take coal first, then oil (garbage first for the garbage/oil hybrids).
+    buy(ResourceType.Oil, buy(ResourceType.Coal, hybridShort));
+    buy(ResourceType.Oil, buy(ResourceType.Garbage, garbageOilShort));
+    return plan;
+}
+
+/** What this plan spends on fuel, from the money at the start of the Resources phase. */
+export function plannedFuelCost(base: GameState, plan: RoundPlan): number {
+    const before = replayRoundPlan(
+        base,
+        plan.seat,
+        plan.entries.filter((e) => e.phase === Phase.Auction),
+        plan.startPhase
+    );
+    const through = replayRoundPlan(
+        base,
+        plan.seat,
+        plan.entries.filter((e) => e.phase === Phase.Auction || e.phase === Phase.Resources),
+        plan.startPhase
+    );
+    return before.state.players[plan.seat].money - through.state.players[plan.seat].money;
 }

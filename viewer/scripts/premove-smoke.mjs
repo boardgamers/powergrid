@@ -25,7 +25,7 @@ try {
         page.getByRole('button', {
             name:
                 name === 'Plan'
-                    ? 'Plan cities and powering for this round'
+                    ? 'Plan fuel, cities and powering for this round'
                     : name === 'Simulate'
                     ? 'Simulate the rest of this round with the game controls'
                     : name,

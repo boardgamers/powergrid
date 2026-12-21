@@ -48,7 +48,10 @@ export async function checkPlayerColors(page, engine) {
                 ?.querySelectorAll(':scope > rect')[1]
                 ?.getAttribute('fill') === '#12ab34'
     );
-    assert.deepEqual(await colours(), { 0: state.players[0].color, 1: '#12ab34', 2: state.players[2].color });
+    // Seat 0 drafted limegreen, the same colour family as seat 1's custom green, so seat 0
+    // is shown in the game's first spare colour: two greens are never on the board together.
+    assert.equal(state.players[0].color, 'limegreen');
+    assert.deepEqual(await colours(), { 0: 'mediumorchid', 1: '#12ab34', 2: state.players[2].color });
     // A profile update must repaint even when the viewing seat and game state stay the same.
     await page.evaluate(() =>
         host.emit('preferences', { sound: false, preferredPlayerColors: [null, '#ab12cd', null] })

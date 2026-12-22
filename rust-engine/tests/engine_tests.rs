@@ -1,0 +1,101 @@
+use pg_engine::available_moves::available_moves;
+use pg_engine::setup::setup;
+use pg_engine::static_data::static_data;
+use pg_engine::step::{apply_move, players_sorted_by_score, scores};
+use pg_engine::types::{DeckMode, GameOptions, MapId, Move, Phase, Variant};
+
+#[test]
+fn all_28_maps_play_to_completion_in_both_variants_and_modes() {
+    let sd = static_data();
+    let all_maps: Vec<MapId> = sd
+        .standard_map_order
+        .iter()
+        .chain(sd.custom_map_order.iter())
+        .map(|n| MapId::from_name(n).unwrap())
+        .collect();
+    assert_eq!(all_maps.len(), 28);
+
+    let mut rng: u64 = 0x1234_5678_9ABC_DEF0;
+    let mut next = || {
+        rng ^= rng >> 12;
+        rng ^= rng << 25;
+        rng ^= rng >> 27;
+        rng.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    };
+
+    for (i, &map_id) in all_maps.iter().enumerate() {
+        let variant = if i % 2 == 0 {
+            Variant::Original
+        } else {
+            Variant::Recharged
+        };
+        let fast_bid = i % 3 == 0;
+        let num_players = 2 + (i % 5);
+        let deck = match i % 5 {
+            0 => DeckMode::Standard,
+            1 => DeckMode::Deck1,
+            2 => DeckMode::Deck2,
+            3 => DeckMode::Shuffled,
+            _ => DeckMode::ShuffledUnique,
+        };
+        let mut g = setup(
+            num_players,
+            GameOptions {
+                map: Some(map_id),
+                variant,
+                fast_bid,
+                power_plant_deck: Some(deck),
+                ..Default::default()
+            },
+            &format!("unit-test:{i}"),
+        );
+        let mut steps = 0usize;
+        while g.phase != Phase::GameEnd && steps < 2500 {
+            let p = g.current_players[0];
+            let legal = available_moves(&g, p);
+            assert!(!legal.is_empty(), "empty legal moves on {:?}", map_id);
+            let mut idx = (next() as usize) % legal.len();
+            if legal.len() > 1 && (next() % 4) != 0 && matches!(legal[idx], Move::Pass) {
+                idx = (idx + 1) % legal.len();
+            }
+            apply_move(&mut g, legal[idx].clone(), p);
+            steps += 1;
+        }
+        assert_eq!(g.phase, Phase::GameEnd, "game on {:?} did not end", map_id);
+        let sc = scores(&g);
+        assert_eq!(sc.len(), num_players);
+        let order = players_sorted_by_score(&g);
+        assert_eq!(order.len(), num_players);
+    }
+}
+
+#[test]
+fn choose_regions_and_choose_colors_flow() {
+    let mut g = setup(
+        4,
+        GameOptions {
+            map: Some(MapId::Germany),
+            variant: Variant::Recharged,
+            choose_regions: true,
+            choose_colors: true,
+            ..Default::default()
+        },
+        "draft-test",
+    );
+    assert_eq!(g.phase, Phase::ColorSelection);
+    for _ in 0..4 {
+        let p = g.current_players[0];
+        let legal = available_moves(&g, p);
+        assert!(matches!(legal[0], Move::ChooseColor(_)));
+        apply_move(&mut g, legal[0].clone(), p);
+    }
+    assert_eq!(g.phase, Phase::RegionSelection);
+    for _ in 0..4 {
+        let p = g.current_players[0];
+        let legal = available_moves(&g, p);
+        assert!(matches!(legal[0], Move::ChooseRegion(_)));
+        apply_move(&mut g, legal[0].clone(), p);
+    }
+    assert_eq!(g.phase, Phase::Auction);
+    assert_eq!(g.board.num_cities, 28); // 4 regions × 7 cities on Germany
+}

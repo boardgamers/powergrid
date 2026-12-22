@@ -15,3 +15,5 @@ source-bundle/
 ai/__pycache__/
 ai/strong/__pycache__/
 serving-bundle/
+rust-engine/target/
+rust-engine/corpus/

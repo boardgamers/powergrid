@@ -42,15 +42,15 @@ fn select_bot(level: &str, nn_eval: Option<&Arc<NeuralEvaluator>>) -> Arc<dyn Bo
     match level.to_ascii_lowercase().as_str() {
         "beginner" | "easy" | "1" => Arc::new(EngineHeuristicBot),
         "casual" | "medium" | "2" => Arc::new(ValueTableBot::default()),
-        "expert" | "hard" | "4" => {
+        "strong" | "3" => Arc::new(SearchBot::strong()),
+        // "expert" / "4" / legacy "replica1" / "replica2" / "default" / "germany" -> best Neural Expert!
+        _ => {
             if let Some(ev) = nn_eval {
                 Arc::new(SearchBot::with_evaluator("expert", ev.clone(), 4, 1, 12))
             } else {
                 Arc::new(SearchBot::expert())
             }
         }
-        // "strong" / "3" / default: tuned ValueTable search (strictly below Neural Expert, strictly above Casual!)
-        _ => Arc::new(SearchBot::strong()),
     }
 }
 
@@ -141,6 +141,15 @@ fn handle_client(mut stream: TcpStream, ctx: Arc<ServerCtx>) {
             .unwrap();
             send_json(&mut stream, "200 OK", &payload);
         }
+        ("GET", "/ready") => {
+            let payload = serde_json::to_vec(&serde_json::json!({
+                "ready": true,
+                "nnLoaded": ctx.nn_eval.is_some(),
+                "modelVersion": ctx.model_version,
+            }))
+            .unwrap();
+            send_json(&mut stream, "200 OK", &payload);
+        }
         ("POST", "/move") | ("POST", "/api/bgs/move") => {
             let req: MoveRequest = match serde_json::from_slice(&body) {
                 Ok(r) => r,
@@ -156,8 +165,9 @@ fn handle_client(mut stream: TcpStream, ctx: Arc<ServerCtx>) {
             let level = query
                 .get("level")
                 .or_else(|| query.get("bot"))
+                .or_else(|| query.get("role"))
                 .map(|s| s.as_str())
-                .unwrap_or("strong");
+                .unwrap_or("expert");
             let mut rng = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map(|d| d.as_nanos() as u64)

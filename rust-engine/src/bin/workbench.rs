@@ -416,6 +416,8 @@ fn main() {
         .cloned()
         .or_else(|| {
             for cand in [
+                "rust-engine/runs/value_gen5.pgvn",
+                "rust-engine/runs/value_gen4.pgvn",
                 "rust-engine/runs/value_gen3.pgvn",
                 "rust-engine/runs/value_gen2.pgvn",
                 "rust-engine/runs/value_gen1.pgvn",

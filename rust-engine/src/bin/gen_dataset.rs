@@ -195,12 +195,15 @@ fn main() {
     });
 
     let sd = static_data();
-    let all_maps: Vec<MapId> = sd
+    let mut all_maps: Vec<MapId> = sd
         .standard_map_order
         .iter()
         .chain(sd.custom_map_order.iter())
         .map(|n| MapId::from_name(n).unwrap())
         .collect();
+    // Slightly upsample Manhattan & Japan (their unique no-Step-3 / free-jump dynamics benefit from extra coverage)
+    all_maps.push(MapId::Manhattan);
+    all_maps.push(MapId::Japan);
     let decks = [
         DeckMode::Standard,
         DeckMode::Deck1,
@@ -322,10 +325,13 @@ fn main() {
                             snapshots.push((per_seat, num_players));
                         }
 
-                        let p = g.current_players[0];
+                                                let p = g.current_players[0];
+                        let legal_now = available_moves(&g, p);
+                        if legal_now.is_empty() {
+                            break; // Rare degenerate shuffled-deck Round-1 nuclear-ban deal
+                        }
                         // Small 4% epsilon exploration on non-critical moves for richer state coverage
-                        let mv = if (xorshift64(&mut rng) % 25) == 0
-                            && g.phase != Phase::Bureaucracy
+                        let mv = if (xorshift64(&mut rng) % 25) == 0 && g.phase != Phase::Bureaucracy
                         {
                             let legal = available_moves(&g, p);
                             let non_high: Vec<Move> = legal

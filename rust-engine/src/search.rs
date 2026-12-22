@@ -685,9 +685,6 @@ impl Bot for SearchBot {
 
     fn choose_move(&self, g: &GameState, player_id: u8, rng: &mut u64) -> Move {
         let ranked = self.rank_candidates_search(g, player_id, rng);
-        ranked
-            .first()
-            .map(|(m, _)| m.clone())
-            .unwrap_or(Move::Pass)
+        ranked.first().map(|(m, _)| m.clone()).unwrap_or(Move::Pass)
     }
 }

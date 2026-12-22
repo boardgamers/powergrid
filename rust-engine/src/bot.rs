@@ -804,10 +804,7 @@ impl Bot for ValueTableBot {
             return choose_exact_bureaucracy_move(g, player_id, &self.weights).0;
         }
         let ranked = self.rank_candidates(g, player_id);
-        ranked
-            .first()
-            .map(|(m, _)| m.clone())
-            .unwrap_or(Move::Pass)
+        ranked.first().map(|(m, _)| m.clone()).unwrap_or(Move::Pass)
     }
 }
 

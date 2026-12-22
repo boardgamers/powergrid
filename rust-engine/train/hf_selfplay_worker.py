@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
 Executed inside an HF Job (`rust:1.93-bookworm`, `cpu-performance` 32 vCPU) to run
-3 generations of iterative 28-map Power Grid self-play (Gen 1 -> Gen 2 -> Gen 3),
-verify PyTorch <-> Rust parity, benchmark every generation in the 28-map Arena,
-and upload checkpoints + reports to private HF repo `coyotte508/powergrid-rust-ai-v1`.
+Gen 3 -> Gen 4 -> Gen 5 of iterative 28-map Power Grid self-play with PGVN v2
+(80-dim unified features incl. Japan free-jump & Manhattan depletion tempo + 2 ResBlocks),
+bootstrapping Gen-3 data directly from the private Gen-2 neural checkpoint!
+
+All checkpoints & reports are uploaded ONLY to private HF repo `coyotte508/powergrid-rust-ai-v1`.
 """
 import json
 import os
@@ -16,7 +18,8 @@ from pathlib import Path
 from huggingface_hub import HfApi
 
 REPO_ID = os.environ.get("PG_HF_REPO", "coyotte508/powergrid-rust-ai-v1")
-RUN_PREFIX = os.environ.get("PG_RUN_PREFIX", "selfplay-v1")
+RUN_PREFIX = os.environ.get("PG_RUN_PREFIX", "selfplay-gen3to5-v1")
+SEED_NN_FILENAME = os.environ.get("PG_SEED_NN", "selfplay-v3/value_gen2.pgvn")
 WORK = Path("/tmp/pg-selfplay")
 
 
@@ -44,7 +47,7 @@ def main():
     api = HfApi()
     WORK.mkdir(parents=True, exist_ok=True)
 
-    # 1. Download source bundle + BGS human corpus + Gen-0 checkpoint from private HF repo
+    # 1. Download source bundle + BGS human corpus + Gen-2 seed checkpoint from private HF repo
     bundle_path = api.hf_hub_download(
         repo_id=REPO_ID,
         filename=f"{RUN_PREFIX}/source-bundle.tar.gz",
@@ -61,18 +64,16 @@ def main():
     runs_dir = rust_dir / "runs"
     runs_dir.mkdir(parents=True, exist_ok=True)
 
-    gen0_path = Path(
+    seed_dl = Path(
         api.hf_hub_download(
             repo_id=REPO_ID,
-            filename=f"{RUN_PREFIX}/value_gen0.pgvn",
+            filename=SEED_NN_FILENAME,
             repo_type="model",
             local_dir=str(runs_dir),
         )
     )
-    # Copy to canonical local name
-    current_nn = runs_dir / "value_gen0.pgvn"
-    if gen0_path.resolve() != current_nn.resolve():
-        current_nn.write_bytes(gen0_path.read_bytes())
+    current_nn = runs_dir / "seed_gen2.pgvn"
+    current_nn.write_bytes(seed_dl.read_bytes())
 
     # 2. Build Rust binaries in release mode
     run(
@@ -93,24 +94,22 @@ def main():
     )
     bin_dir = rust_dir / "target/release"
 
-    # 3. Iterative self-play: Gen 1 -> Gen 2 -> Gen 3
-    # Keep a sliding replay buffer of the last 2 generations' datasets so training generalizes smoothly!
+    # 3. Iterative self-play: Gen 3 -> Gen 4 -> Gen 5 (42,000 fresh games across all 28 maps!)
     plan = [
-        # (gen_idx, num_games, seed_offset, hidden, mid, epochs, dropout)
-        (1, 8000, 100_000, 192, 96, 20, 0.15),
-        (2, 10000, 200_000, 256, 128, 20, 0.15),
-        (3, 12000, 300_000, 256, 128, 22, 0.15),
+        # (gen_idx, num_games, seed_offset, hidden, mid, res_blocks, epochs, dropout)
+        (3, 12000, 400_000, 256, 128, 2, 18, 0.15),
+        (4, 14000, 500_000, 256, 128, 2, 18, 0.15),
+        (5, 16000, 600_000, 256, 128, 2, 20, 0.15),
     ]
     data_shards: list[str] = []
-    summary = {"runPrefix": RUN_PREFIX, "repo": REPO_ID, "generations": []}
+    summary = {"runPrefix": RUN_PREFIX, "repo": REPO_ID, "seedNN": SEED_NN_FILENAME, "generations": []}
 
-    for gen_idx, num_games, seed_offset, hidden, mid, epochs, dropout in plan:
+    for gen_idx, num_games, seed_offset, hidden, mid, res_blocks, epochs, dropout in plan:
         g_t0 = time.time()
         shard = runs_dir / f"gen{gen_idx}_dataset.pgdata"
         out_nn = runs_dir / f"value_gen{gen_idx}.pgvn"
         parity_json = runs_dir / f"parity_gen{gen_idx}.json"
 
-        # Generate self-play games across all 28 maps + include BGS human corpus
         gen_out = run_capture(
             [
                 str(bin_dir / "gen_dataset"),
@@ -129,9 +128,8 @@ def main():
             cwd=repo_root,
         )
         data_shards.append(str(shard))
-        train_shards = data_shards[-2:]  # Replay window of latest 2 generations (~2M-3.5M samples)
+        train_shards = data_shards[-2:]  # Sliding window of latest 2 generations (~2M-4.8M samples)
 
-        # Train PGValueNet
         train_out = run_capture(
             [
                 sys.executable,
@@ -150,25 +148,26 @@ def main():
                 str(hidden),
                 "--mid",
                 str(mid),
+                "--res-blocks",
+                str(res_blocks),
                 "--dropout",
                 str(dropout),
                 "--weight-decay",
                 "1.5e-3",
                 "--seed",
-                str(40 + gen_idx),
+                str(50 + gen_idx),
                 "--parity-json",
                 str(parity_json),
             ],
             cwd=repo_root,
         )
 
-        # Verify pure-Rust <-> PyTorch parity
         parity_out = run_capture(
             [str(bin_dir / "verify_nn"), str(out_nn), str(parity_json)],
             cwd=repo_root,
         )
 
-        # Benchmark in 28-map Arena (fastBid=true & fastBid=false)
+        # Benchmark across all 28 maps + Japan + Manhattan!
         bench_4way_fast = run_capture(
             [
                 str(bin_dir / "arena"),
@@ -199,13 +198,29 @@ def main():
             ],
             cwd=repo_root,
         )
-        bench_norm = run_capture(
+        bench_japan = run_capture(
             [
                 str(bin_dir / "arena"),
+                "--fastbid",
                 "--nn",
                 str(out_nn),
-                "all28",
-                "28",
+                "Japan",
+                "16",
+                "nn_strong",
+                "strong",
+                "value",
+                "engine",
+            ],
+            cwd=repo_root,
+        )
+        bench_manhattan = run_capture(
+            [
+                str(bin_dir / "arena"),
+                "--fastbid",
+                "--nn",
+                str(out_nn),
+                "Manhattan",
+                "16",
                 "nn_strong",
                 "strong",
                 "value",
@@ -219,6 +234,7 @@ def main():
             "numGames": num_games,
             "hidden": hidden,
             "mid": mid,
+            "resBlocks": res_blocks,
             "elapsedSecs": round(time.time() - g_t0, 1),
             "pgvnBytes": out_nn.stat().st_size,
             "genLog": gen_out.strip(),
@@ -226,19 +242,19 @@ def main():
             "parityLog": parity_out.strip(),
             "bench4wayFastBid": bench_4way_fast.strip(),
             "bench1v3StrongFastBid": bench_1v3_strong.strip(),
-            "bench4wayNormal": bench_norm.strip(),
+            "benchJapan": bench_japan.strip(),
+            "benchManhattan": bench_manhattan.strip(),
         }
         report_path = runs_dir / f"gen{gen_idx}_report.json"
         report_path.write_text(json.dumps(gen_report, indent=2) + "\n")
         summary["generations"].append(gen_report)
 
-        # Upload checkpoint + report immediately after each generation completes!
         api.upload_file(
             path_or_fileobj=str(out_nn),
             path_in_repo=f"{RUN_PREFIX}/value_gen{gen_idx}.pgvn",
             repo_id=REPO_ID,
             repo_type="model",
-            commit_message=f"Upload {RUN_PREFIX} Gen-{gen_idx} PGVN checkpoint",
+            commit_message=f"Upload {RUN_PREFIX} Gen-{gen_idx} PGVN v2 checkpoint",
         )
         api.upload_file(
             path_or_fileobj=str(report_path),
@@ -249,23 +265,23 @@ def main():
         )
         current_nn = out_nn
 
-    # Final 4-tier ladder benchmark with Gen-3 (`nn_expert` vs `nn_strong` vs `value` vs `engine`)!
-    ladder_out = run_capture(
+    # Final 4-tier ladder benchmark (`nn_expert` vs `strong` vs `value` vs `engine`) across all 28 maps!
+    ladder_fast = run_capture(
         [
             str(bin_dir / "arena"),
             "--fastbid",
             "--nn",
             str(current_nn),
             "all28",
-            "28",
+            "56",
             "nn_expert",
-            "nn_strong",
+            "strong",
             "value",
             "engine",
         ],
         cwd=repo_root,
     )
-    summary["finalLadderFastBid"] = ladder_out.strip()
+    summary["finalLadderFastBid"] = ladder_fast.strip()
     summary["totalElapsedSecs"] = round(time.time() - t0, 1)
     summary_path = runs_dir / "summary.json"
     summary_path.write_text(json.dumps(summary, indent=2) + "\n")
@@ -274,9 +290,9 @@ def main():
         path_in_repo=f"{RUN_PREFIX}/summary.json",
         repo_id=REPO_ID,
         repo_type="model",
-        commit_message=f"Upload {RUN_PREFIX} complete Gen 1-3 summary",
+        commit_message=f"Upload {RUN_PREFIX} complete Gen 3-5 summary",
     )
-    print(f"\n=== ALL 3 GENERATIONS COMPLETE in {summary['totalElapsedSecs']}s ===", flush=True)
+    print(f"\n=== ALL GEN 3-5 COMPLETE in {summary['totalElapsedSecs']}s ===", flush=True)
 
 
 if __name__ == "__main__":

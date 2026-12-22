@@ -36,6 +36,10 @@ pub struct GlobalFeatures {
     pub cards_left: u16,
     pub has_step3: bool,
     pub manhattan_depletion: u8,
+    pub manhattan_recycle_len: u8,
+    pub manhattan_open_market: bool,
+    pub actual_market_min_bid: f32,
+    pub actual_market_max_cap: f32,
     pub is_recharged: bool,
     pub plant_discount_active: bool,
     pub is_fast_bid: bool,
@@ -75,6 +79,8 @@ pub struct PlayerFeatures {
     pub contested_cheap_cities: u8,
     /// Whether this player is currently allowed to bid on nuclear plants (always true on normal maps).
     pub nuclear_allowed: bool,
+    pub has_free_jump_left: bool,
+    pub max_plant_printed: u16,
     /// Special map bonuses held by this player.
     pub alpine_cities: u8,
     pub owns_wien: bool,
@@ -490,6 +496,20 @@ pub fn extract_state_features(g: &GameState) -> StateFeatures {
         cards_left: g.cards_left,
         has_step3: g.map_id != MapId::Manhattan,
         manhattan_depletion: g.manhattan_depletion,
+        manhattan_recycle_len: g.manhattan_recycle_pile.len().min(255) as u8,
+        manhattan_open_market: g.map_id == MapId::Manhattan
+            && (g.manhattan_open_pending || (g.manhattan_depletion >= 2 && g.future_market.is_empty())),
+        actual_market_min_bid: g
+            .actual_market
+            .first()
+            .map(|p| minimum_plant_bid(g, *p) as f32)
+            .unwrap_or(50.0),
+        actual_market_max_cap: g
+            .actual_market
+            .iter()
+            .filter(|p| !g.is_uranium_mine(**p))
+            .map(|p| p.cities_powered as f32)
+            .fold(0.0f32, f32::max),
         is_recharged: g.variant == Variant::Recharged,
         plant_discount_active: g.plant_discount_active,
         is_fast_bid: g.options.fast_bid,
@@ -595,6 +615,8 @@ pub fn extract_state_features(g: &GameState) -> StateFeatures {
         reachable_open_slots: 0,
         contested_cheap_cities: 0,
         nuclear_allowed: true,
+        has_free_jump_left: false,
+        max_plant_printed: 0,
         alpine_cities: 0,
         owns_wien: false,
         owns_versailles: false,
@@ -727,6 +749,8 @@ pub fn extract_state_features(g: &GameState) -> StateFeatures {
             reachable_open_slots: open_slots_count[pid],
             contested_cheap_cities: contested,
             nuclear_allowed: nuclear_allowed_for_mask(g, p.cities_mask),
+            has_free_jump_left: g.map_id == MapId::Japan && !p.used_free_jump,
+            max_plant_printed: p.max_plant_x10() / 10,
             alpine_cities: alpine,
             owns_wien: wien_id
                 .map(|id| ((p.cities_mask >> id) & 1) == 1)
@@ -858,7 +882,7 @@ pub fn extract_build_candidate_features(
 
 /// Fixed-length flat `f32` encoding of a state from `perspective_pid`'s viewpoint
 /// (ready for Step 4 neural network input across ALL 28 maps & 2..6 players!).
-pub const FLAT_STATE_DIM: usize = 72;
+pub const FLAT_STATE_DIM: usize = 80;
 
 pub fn encode_flat_state(f: &StateFeatures, perspective_pid: usize) -> [f32; FLAT_STATE_DIM] {
     let mut v = [0.0f32; FLAT_STATE_DIM];
@@ -963,5 +987,20 @@ pub fn encode_flat_state(f: &StateFeatures, perspective_pid: usize) -> [f32; FLA
     v[69] = ((target - best_cities).max(0.0)) / target;
     v[70] = ((me.total_plant_capacity as f32) - (me.cities_count as f32)).clamp(-10.0, 10.0) / 10.0;
     v[71] = (me.fuel_capacity.iter().map(|&x| x as f32).sum::<f32>()) / 20.0;
+    // [72..80] Japan free-jump, Manhattan depletion tempo, plant market & turn-order tiebreak features
+    let mut best_opp_plant = 0.0f32;
+    for i in 0..f.num_players {
+        if i != perspective_pid {
+            best_opp_plant = best_opp_plant.max(f.players[i].max_plant_printed as f32);
+        }
+    }
+    v[72] = if me.has_free_jump_left { 1.0 } else { 0.0 };
+    v[73] = (g.manhattan_recycle_len as f32) / 16.0;
+    v[74] = if g.manhattan_open_market { 1.0 } else { 0.0 };
+    v[75] = (me.max_plant_printed as f32) / 50.0;
+    v[76] = best_opp_plant / 50.0;
+    v[77] = g.actual_market_min_bid / 50.0;
+    v[78] = g.actual_market_max_cap / 8.0;
+    v[79] = ((g.round as f32) - (me.cities_count as f32) * 0.6).clamp(-10.0, 10.0) / 10.0;
     v
 }

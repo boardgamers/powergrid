@@ -45,25 +45,24 @@ def build_source_tarball() -> bytes:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--run-prefix", default="selfplay-v1")
+    parser.add_argument("--run-prefix", default="selfplay-gen3to5-v1")
+    parser.add_argument("--seed-nn", default="selfplay-v3/value_gen2.pgvn")
     parser.add_argument("--flavor", default="cpu-performance")
-    parser.add_argument("--timeout", type=int, default=5400)
+    parser.add_argument("--timeout", type=int, default=7200)
     parser.add_argument("--submit", action="store_true")
     args = parser.parse_args()
 
-    gen0 = RUST_DIR / "runs/value_gen0.pgvn"
-    assert gen0.is_file(), f"Missing {gen0}; train local Gen-0 first."
     tar_bytes = build_source_tarball()
     print(
         json.dumps(
             {
                 "repo": REPO_ID,
                 "runPrefix": args.run_prefix,
+                "seedNN": args.seed_nn,
                 "image": IMAGE,
                 "flavor": args.flavor,
                 "timeoutSeconds": args.timeout,
                 "sourceTarBytes": len(tar_bytes),
-                "gen0Bytes": gen0.stat().st_size,
                 "submit": args.submit,
             },
             indent=2,
@@ -83,13 +82,6 @@ def main():
         repo_id=REPO_ID,
         repo_type="model",
         commit_message=f"Upload source+corpus bundle for {args.run_prefix}",
-    )
-    api.upload_file(
-        path_or_fileobj=str(gen0),
-        path_in_repo=f"{args.run_prefix}/value_gen0.pgvn",
-        repo_id=REPO_ID,
-        repo_type="model",
-        commit_message=f"Upload Gen-0 seed weights for {args.run_prefix}",
     )
     api.upload_file(
         path_or_fileobj=str(RUST_DIR / "train/hf_selfplay_worker.py"),
@@ -116,7 +108,7 @@ def main():
     job = api.run_job(
         image=IMAGE,
         command=["bash", "-lc", bootstrap],
-        env={"PG_HF_REPO": REPO_ID, "PG_RUN_PREFIX": args.run_prefix},
+        env={"PG_HF_REPO": REPO_ID, "PG_RUN_PREFIX": args.run_prefix, "PG_SEED_NN": args.seed_nn},
         secrets={"HF_TOKEN": token},
         flavor=args.flavor,
         timeout=args.timeout,

@@ -1,25 +1,21 @@
-//! Pure-Rust Neural Value Network (`PGValueNet-v1`) + `NeuralEvaluator`.
+//! Pure-Rust Neural Value Network (`PGValueNet-v2`) + `NeuralEvaluator`.
 //!
-//! Zero external runtime dependencies (no ONNX Runtime, no 50 MiB `.so`!).
-//! Loads a compact ~400 KB `.pgvn` binary file containing:
-//!   - Input standardization (`mean[72]`, `inv_std[72]`)
-//!   - `fc_in`:  Linear(72 -> H) + SiLU
-//!   - `res1`:   Linear(H -> H) + SiLU + Linear(H -> H) + residual skip + SiLU
-//!   - `fc_mid`: Linear(H -> H/2) + SiLU
-//!   - `head`:   Linear(H/2 -> 3):
-//!       - `out[0]`: win logit (`sigmoid` -> predicted win share in 0..1)
-//!       - `out[1]`: projected final powered cities (directly powers BGS AI Review!)
-//!       - `out[2]`: predicted normalized rank score (`1.0` = 1st, `0.0` = last)
+//! Zero external runtime dependencies (no ONNX Runtime, no Python, no native `.so`!).
+//! Supports both PGVN v1 (1 ResBlock) and PGVN v2 (`num_res_blocks` residual blocks):
+//!   - Input standardization (`mean[in_dim]`, `inv_std[in_dim]`)
+//!   - `fc_in`:      Linear(in_dim -> H) + SiLU
+//!   - `res_blocks`: N × [Linear(H -> H) + SiLU + Linear(H -> H) + residual skip + SiLU]
+//!   - `fc_mid`:     Linear(H -> M) + SiLU
+//!   - `head`:       Linear(M -> 3): [win_logit, projected_powered, rank_logit]
 
-use crate::features::{FLAT_STATE_DIM, encode_flat_state, extract_state_features};
+use crate::features::{encode_flat_state, extract_state_features, FLAT_STATE_DIM};
 use crate::search::Evaluator;
 use crate::state::GameState;
-use crate::types::{MAX_PLAYERS, Phase};
+use crate::types::{Phase, MAX_PLAYERS};
 use std::fs;
 use std::path::Path;
 
 const MAGIC: &[u8; 4] = b"PGVN";
-const VERSION: u32 = 1;
 
 #[derive(Debug, Clone)]
 pub struct LinearLayer {
@@ -47,6 +43,12 @@ impl LinearLayer {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct ResBlock {
+    pub a: LinearLayer,
+    pub b: LinearLayer,
+}
+
 #[inline]
 fn silu(x: f32) -> f32 {
     x / (1.0 + (-x).exp())
@@ -65,8 +67,7 @@ pub struct PGValueNet {
     pub mean: Vec<f32>,
     pub inv_std: Vec<f32>,
     pub fc_in: LinearLayer,
-    pub res1_a: LinearLayer,
-    pub res1_b: LinearLayer,
+    pub res_blocks: Vec<ResBlock>,
     pub fc_mid: LinearLayer,
     pub head: LinearLayer,
 }
@@ -100,10 +101,7 @@ impl PGValueNet {
         let read_f32s = |c: &mut usize, count: usize| -> Result<Vec<f32>, String> {
             let need = count * 4;
             if *c + need > bytes.len() {
-                return Err(format!(
-                    "truncated PGVN payload: need {need} bytes at {}",
-                    *c
-                ));
+                return Err(format!("truncated PGVN payload: need {need} bytes at {}", *c));
             }
             let mut out = Vec::with_capacity(count);
             for chunk in bytes[*c..*c + need].chunks_exact(4) {
@@ -114,13 +112,18 @@ impl PGValueNet {
         };
 
         let ver = read_u32(&mut cursor)?;
-        if ver != VERSION {
+        if ver != 1 && ver != 2 {
             return Err(format!("unsupported PGVN version {ver}"));
         }
         let in_dim = read_u32(&mut cursor)? as usize;
         let hidden = read_u32(&mut cursor)? as usize;
         let mid = read_u32(&mut cursor)? as usize;
-        if in_dim != FLAT_STATE_DIM {
+        let num_res_blocks = if ver >= 2 {
+            read_u32(&mut cursor)? as usize
+        } else {
+            1
+        };
+        if in_dim != FLAT_STATE_DIM && !(ver == 1 && in_dim == 72) {
             return Err(format!(
                 "PGVN in_dim mismatch: file has {in_dim}, engine expects {FLAT_STATE_DIM}"
             ));
@@ -141,8 +144,12 @@ impl PGValueNet {
         };
 
         let fc_in = read_linear(in_dim, hidden)?;
-        let res1_a = read_linear(hidden, hidden)?;
-        let res1_b = read_linear(hidden, hidden)?;
+        let mut res_blocks = Vec::with_capacity(num_res_blocks);
+        for _ in 0..num_res_blocks {
+            let a = read_linear(hidden, hidden)?;
+            let b = read_linear(hidden, hidden)?;
+            res_blocks.push(ResBlock { a, b });
+        }
         let fc_mid = read_linear(hidden, mid)?;
         let head = read_linear(mid, 3)?;
 
@@ -153,38 +160,40 @@ impl PGValueNet {
             mean,
             inv_std,
             fc_in,
-            res1_a,
-            res1_b,
+            res_blocks,
             fc_mid,
             head,
         })
     }
 
-    /// Run forward pass on one 72-dim flat feature vector.
+    /// Run forward pass on one flat feature vector (uses prefix `in_dim` for backward compatibility with v1 72-dim files!).
     pub fn predict_flat(&self, raw: &[f32; FLAT_STATE_DIM]) -> SeatPrediction {
         let mut x = [0.0f32; FLAT_STATE_DIM];
-        for i in 0..FLAT_STATE_DIM {
+        let d = self.in_dim;
+        for i in 0..d {
             x[i] = ((raw[i] - self.mean[i]) * self.inv_std[i]).clamp(-10.0, 10.0);
         }
 
         let mut h = vec![0.0f32; self.hidden];
         let mut tmp = vec![0.0f32; self.hidden];
+        let mut h2 = vec![0.0f32; self.hidden];
         let mut m = vec![0.0f32; self.mid];
         let mut out = [0.0f32; 3];
 
-        self.fc_in.forward(&x, &mut h);
+        self.fc_in.forward(&x[..d], &mut h);
         for v in &mut h {
             *v = silu(*v);
         }
 
-        self.res1_a.forward(&h, &mut tmp);
-        for v in &mut tmp {
-            *v = silu(*v);
-        }
-        let mut h2 = vec![0.0f32; self.hidden];
-        self.res1_b.forward(&tmp, &mut h2);
-        for i in 0..self.hidden {
-            h[i] = silu(h[i] + h2[i]);
+        for rb in &self.res_blocks {
+            rb.a.forward(&h, &mut tmp);
+            for v in &mut tmp {
+                *v = silu(*v);
+            }
+            rb.b.forward(&tmp, &mut h2);
+            for i in 0..self.hidden {
+                h[i] = silu(h[i] + h2[i]);
+            }
         }
 
         self.fc_mid.forward(&h, &mut m);
@@ -226,7 +235,6 @@ impl PGValueNet {
 }
 
 /// Pure-Rust `Evaluator` powered by `PGValueNet`.
-/// Plugs directly into `SearchBot` (Strong / Expert) with zero search-engine changes!
 #[derive(Debug, Clone)]
 pub struct NeuralEvaluator {
     pub net: PGValueNet,
@@ -243,7 +251,6 @@ impl Evaluator for NeuralEvaluator {
         let preds = self.net.predict_all_seats(g);
         let mut out = [0.0f64; MAX_PLAYERS];
         for i in 0..g.num_players() {
-            // Combined value in win-percentage-equivalent scale (0..100 + projected powered tiebreak)
             out[i] = (preds[i].win_prob as f64) * 100.0
                 + (preds[i].rank_score as f64) * 15.0
                 + (preds[i].projected_powered as f64) * 1.5;

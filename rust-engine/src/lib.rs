@@ -7,6 +7,7 @@ pub mod features;
 pub mod json_bridge;
 pub mod market;
 pub mod rng;
+pub mod search;
 pub mod setup;
 pub mod state;
 pub mod static_data;

@@ -17,7 +17,7 @@ use crate::board::CityIsland;
 use crate::state::{GameState, PlayerState};
 use crate::static_data::PlantType;
 use crate::step::calculate_max_cities_powered;
-use crate::types::{MapId, MarketSide, Plant, Variant, MAX_CITIES, MAX_PLAYERS};
+use crate::types::{MAX_CITIES, MAX_PLAYERS, MapId, MarketSide, Plant, Variant};
 
 /// Global tempo & structural rule scalars (identical shape on all 28 maps).
 #[derive(Debug, Clone, Copy)]
@@ -161,12 +161,12 @@ pub fn compute_marginal_fuel_costs(g: &GameState, player: &PlayerState) -> [[f32
         } else {
             0
         };
-        let mut usa_sup = if allow_south && g.variant == Variant::Recharged && g.map_id == MapId::Usa
-        {
-            g.coal_supply
-        } else {
-            0
-        };
+        let mut usa_sup =
+            if allow_south && g.variant == Variant::Recharged && g.map_id == MapId::Usa {
+                g.coal_supply
+            } else {
+                0
+            };
         for k in 0..4 {
             let p_south = if s_m > 0 {
                 let p = g.coal_prices[g.coal_prices.len() - s_m as usize];
@@ -176,12 +176,12 @@ pub fn compute_marginal_fuel_costs(g: &GameState, player: &PlayerState) -> [[f32
             } else {
                 None
             };
-            let p_storage = if storage > 0 && 8 <= max_price && p_south.map(|p| p >= 8).unwrap_or(true)
-            {
-                Some(8)
-            } else {
-                None
-            };
+            let p_storage =
+                if storage > 0 && 8 <= max_price && p_south.map(|p| p >= 8).unwrap_or(true) {
+                    Some(8)
+                } else {
+                    None
+                };
             let p_north = if n_m > 0 {
                 let arr = g.coal_prices_north.as_ref().unwrap();
                 let p = arr[arr.len() - n_m as usize];
@@ -193,13 +193,22 @@ pub fn compute_marginal_fuel_costs(g: &GameState, player: &PlayerState) -> [[f32
             let mut best = u16::MAX;
             let mut src = 0u8;
             if let Some(p) = p_south {
-                if p < best { best = p; src = 1; }
+                if p < best {
+                    best = p;
+                    src = 1;
+                }
             }
             if let Some(p) = p_north {
-                if p < best { best = p; src = 2; }
+                if p < best {
+                    best = p;
+                    src = 2;
+                }
             }
             if let Some(p) = p_storage {
-                if p < best { best = p; src = 3; }
+                if p < best {
+                    best = p;
+                    src = 3;
+                }
             }
             if src == 0 {
                 break;
@@ -207,7 +216,11 @@ pub fn compute_marginal_fuel_costs(g: &GameState, player: &PlayerState) -> [[f32
             costs[0][k] = best as f32;
             match src {
                 1 => {
-                    if s_m > 0 { s_m -= 1; } else { usa_sup -= 1; }
+                    if s_m > 0 {
+                        s_m -= 1;
+                    } else {
+                        usa_sup -= 1;
+                    }
                 }
                 2 => n_m -= 1,
                 3 => storage -= 1,
@@ -239,10 +252,22 @@ pub fn compute_marginal_fuel_costs(g: &GameState, player: &PlayerState) -> [[f32
                 None
             };
             match (p_s, p_n) {
-                (Some(a), Some(b)) if a <= b => { costs[1][k] = a as f32; s_m -= 1; }
-                (Some(_), Some(b)) => { costs[1][k] = b as f32; n_m -= 1; }
-                (Some(a), None) => { costs[1][k] = a as f32; s_m -= 1; }
-                (None, Some(b)) => { costs[1][k] = b as f32; n_m -= 1; }
+                (Some(a), Some(b)) if a <= b => {
+                    costs[1][k] = a as f32;
+                    s_m -= 1;
+                }
+                (Some(_), Some(b)) => {
+                    costs[1][k] = b as f32;
+                    n_m -= 1;
+                }
+                (Some(a), None) => {
+                    costs[1][k] = a as f32;
+                    s_m -= 1;
+                }
+                (None, Some(b)) => {
+                    costs[1][k] = b as f32;
+                    n_m -= 1;
+                }
                 (None, None) => break,
             }
         }
@@ -277,10 +302,22 @@ pub fn compute_marginal_fuel_costs(g: &GameState, player: &PlayerState) -> [[f32
                 None
             };
             match (p_s, p_n) {
-                (Some(a), Some(b)) if a <= b => { costs[2][k] = a as f32; s_m -= 1; }
-                (Some(_), Some(b)) => { costs[2][k] = b as f32; n_m -= 1; }
-                (Some(a), None) => { costs[2][k] = a as f32; s_m -= 1; }
-                (None, Some(b)) => { costs[2][k] = b as f32; n_m -= 1; }
+                (Some(a), Some(b)) if a <= b => {
+                    costs[2][k] = a as f32;
+                    s_m -= 1;
+                }
+                (Some(_), Some(b)) => {
+                    costs[2][k] = b as f32;
+                    n_m -= 1;
+                }
+                (Some(a), None) => {
+                    costs[2][k] = a as f32;
+                    s_m -= 1;
+                }
+                (None, Some(b)) => {
+                    costs[2][k] = b as f32;
+                    n_m -= 1;
+                }
                 (None, None) => break,
             }
         }
@@ -341,7 +378,11 @@ pub fn plant_features_for(
             PlantType::Oil => sum_first(1, cost_n),
             PlantType::Garbage => {
                 let raw = sum_first(2, cost_n);
-                if has_cheese_cellar(g) { raw * 0.75 } else { raw }
+                if has_cheese_cellar(g) {
+                    raw * 0.75
+                } else {
+                    raw
+                }
             }
             PlantType::Uranium => sum_first(3, cost_n),
             PlantType::Hybrid => sum_first(0, cost_n).min(sum_first(1, cost_n)),
@@ -488,7 +529,8 @@ pub fn extract_state_features(g: &GameState) -> StateFeatures {
 
     // Precompute unconstrained build options per player (fast stack Dijkstra) to measure
     // expansion costs AND contested cheap cities across all players!
-    let mut player_city_prices: [[u16; MAX_CITIES]; MAX_PLAYERS] = [[9999; MAX_CITIES]; MAX_PLAYERS];
+    let mut player_city_prices: [[u16; MAX_CITIES]; MAX_PLAYERS] =
+        [[9999; MAX_CITIES]; MAX_PLAYERS];
     let mut top4_cities: [[u8; 4]; MAX_PLAYERS] = [[255; 4]; MAX_PLAYERS];
     let mut top4_lens: [usize; MAX_PLAYERS] = [0; MAX_PLAYERS];
     let mut open_slots_count: [u8; MAX_PLAYERS] = [0; MAX_PLAYERS];
@@ -751,7 +793,9 @@ pub fn extract_build_candidate_features(
     let mut blocks_opps = 0u8;
     if fills_last_slot {
         for (op_id, op) in g.players.iter().enumerate() {
-            if op_id == pid as usize || op.cities_count == 0 || ((op.cities_mask >> city_id) & 1) == 1
+            if op_id == pid as usize
+                || op.cities_count == 0
+                || ((op.cities_mask >> city_id) & 1) == 1
             {
                 continue;
             }

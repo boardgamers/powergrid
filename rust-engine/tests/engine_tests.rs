@@ -143,9 +143,13 @@ fn seat_rotated_arena_is_symmetric_and_lookahead_beats_value_table() {
 
 #[test]
 fn unified_features_are_finite_across_all_28_maps() {
-    use pg_engine::features::{encode_flat_state, extract_state_features, FLAT_STATE_DIM};
+    use pg_engine::features::{FLAT_STATE_DIM, encode_flat_state, extract_state_features};
     let sd = static_data();
-    for map_name in sd.standard_map_order.iter().chain(sd.custom_map_order.iter()) {
+    for map_name in sd
+        .standard_map_order
+        .iter()
+        .chain(sd.custom_map_order.iter())
+    {
         let map_id = MapId::from_name(map_name).unwrap();
         let g = setup(
             4,
@@ -167,4 +171,60 @@ fn unified_features_are_finite_across_all_28_maps() {
             );
         }
     }
+}
+
+#[test]
+fn determinize_preserves_public_invariants_and_hides_secret_fastbids() {
+    use pg_engine::search::determinize;
+    let mut g = setup(
+        4,
+        GameOptions {
+            map: Some(MapId::Germany),
+            variant: Variant::Recharged,
+            fast_bid: true,
+            ..Default::default()
+        },
+        "det-fairness",
+    );
+    // Nominate a plant and have p0 submit a secret fastBid
+    let legal = available_moves(&g, 0);
+    apply_move(&mut g, legal[0].clone(), 0);
+    let bid_mv = available_moves(&g, 0)
+        .into_iter()
+        .find(|m| matches!(m, Move::Bid(_)))
+        .unwrap();
+    apply_move(&mut g, bid_mv, 0);
+    assert!(g.fast_bid_moves[0].is_some());
+
+    // From p1's perspective, determinize must scrub p0's secret bid AND preserve deck size + Step 3 at bottom!
+    let mut rng = 42u64;
+    let world = determinize(&g, 1, &mut rng);
+    assert!(world.fast_bid_moves[0].is_none(), "must not peek at p0 secret fastBid");
+    assert!(world.current_players.contains(&0));
+    assert_eq!(world.power_plants_deck.len(), g.power_plants_deck.len());
+    assert!(world.power_plants_deck.last().unwrap().is_step3());
+    assert!(world.power_plants_deck[0].is_plug(world.deck_mode));
+}
+
+#[test]
+fn expert_search_beats_strong_and_value_on_germany_fastbid() {
+    use pg_engine::arena::{run_arena, ArenaConfig};
+    let res = run_arena(&ArenaConfig {
+        map: "Germany".into(),
+        num_players: 4,
+        variant: "recharged".into(),
+        fast_bid: true,
+        deck: "standard".into(),
+        num_seeds: 2,
+        seat_rotated: true,
+        bots: vec![
+            "expert".into(),
+            "strong".into(),
+            "value".into(),
+            "engine".into(),
+        ],
+        custom_weights: None,
+    });
+    assert_eq!(res.ended_games, 8);
+    assert!(res.bots[0].mean_rank < res.bots[3].mean_rank);
 }

@@ -5,6 +5,7 @@ use crate::available_moves::available_moves;
 use crate::bot::{
     Bot, EngineHeuristicBot, LookaheadBot, RandomBot, ValueTableBot, ValueWeights, eval_player,
 };
+use crate::search::SearchBot;
 use crate::setup::setup;
 use crate::static_data::static_data;
 use crate::step::{apply_move, players_sorted_by_score};
@@ -115,6 +116,15 @@ pub fn make_bot(spec: &str, custom_weights: Option<ValueWeights>) -> Arc<dyn Bot
             custom_weights.unwrap_or_default(),
             5,
             1,
+        )),
+        "strong" => Arc::new(SearchBot::strong()),
+        "expert" => Arc::new(SearchBot::expert()),
+        "custom_strong" => Arc::new(SearchBot::custom(
+            "custom_strong",
+            custom_weights.unwrap_or_default(),
+            1,
+            1,
+            8,
         )),
         _ => Arc::new(ValueTableBot::default()),
     }

@@ -4,12 +4,17 @@
 //! Uses seat-rotated duplicate deals against a rotating hall-of-fame pool + `EngineHeuristicBot`
 //! so tuned weights never overfit to a single opponent, then verifies on held-out seeds!
 
-use pg_engine::arena::{run_arena, ArenaConfig};
-use pg_engine::bot::{xorshift64, ValueWeights};
+use pg_engine::arena::{ArenaConfig, run_arena};
+use pg_engine::bot::{ValueWeights, xorshift64};
 use std::time::Instant;
 
 /// Evaluate `cand` vs `[baseline, baseline, engine]` across all 28 maps in both fastBid & normal modes.
-fn eval_candidate(cand: ValueWeights, _best: ValueWeights, seed_offset: usize, num_seeds: usize) -> (f64, f64, f64) {
+fn eval_candidate(
+    cand: ValueWeights,
+    _best: ValueWeights,
+    seed_offset: usize,
+    num_seeds: usize,
+) -> (f64, f64, f64) {
     // 1. fastBid=true (primary BGS mode) vs 2x default value + 1x engine
     let r_fast = run_arena(&ArenaConfig {
         map: "all28".into(),
@@ -31,7 +36,12 @@ fn eval_candidate(cand: ValueWeights, _best: ValueWeights, seed_offset: usize, n
     let r_norm = run_arena(&ArenaConfig {
         map: "all28".into(),
         num_players: 4,
-        variant: if seed_offset % 2 == 0 { "recharged" } else { "original" }.into(),
+        variant: if seed_offset % 2 == 0 {
+            "recharged"
+        } else {
+            "original"
+        }
+        .into(),
         fast_bid: false,
         deck: "standard".into(),
         num_seeds,
@@ -163,7 +173,12 @@ fn main() {
             deck: "standard".into(),
             num_seeds: 56,
             seat_rotated: true,
-            bots: vec!["custom".into(), "value".into(), "value".into(), "value".into()],
+            bots: vec![
+                "custom".into(),
+                "value".into(),
+                "value".into(),
+                "value".into(),
+            ],
             custom_weights: Some(best_w),
         });
         let r_vs_eng = run_arena(&ArenaConfig {
@@ -174,7 +189,12 @@ fn main() {
             deck: "standard".into(),
             num_seeds: 56,
             seat_rotated: true,
-            bots: vec!["custom".into(), "engine".into(), "engine".into(), "engine".into()],
+            bots: vec![
+                "custom".into(),
+                "engine".into(),
+                "engine".into(),
+                "engine".into(),
+            ],
             custom_weights: Some(best_w),
         });
         println!(

@@ -366,7 +366,9 @@
                                 <input id="arenaSeeds" type="number" value="28" min="1" max="200" />
                             </div>
                         </div>
-                                <label style="margin-top:10px"><input type="checkbox" id="arenaFastBid" checked /> Fast Bid (sealed auction)</label>
+                        <label style="margin-top: 10px"
+                            ><input type="checkbox" id="arenaFastBid" checked /> Fast Bid (sealed auction)</label
+                        >
                         <h3>Seat Bots</h3>
                         <div id="arenaBots"></div>
                         <button class="primary" id="runArenaBtn">Run Seat-Rotated Tournament</button>
@@ -444,14 +446,12 @@
                             </div>
                         </div>
                         <label>4p Lineup</label>
-                        <select id="recLineup">
-                            <option value="lookahead,value,engine,random">
-                                Lookahead vs Value vs Engine vs Random
-                            </option>
-                            <option value="lookahead,value,value,value">Lookahead vs 3× ValueTable</option>
-                            <option value="value,engine,engine,engine">ValueTable vs 3× EngineHeuristic</option>
-                            <option value="custom,value,engine,engine">Custom Weights vs Value &amp; 2× Engine</option>
-                        </select>
+                                <select id="recLineup">
+          <option value="expert,strong,value,engine">Expert vs Strong vs ValueTable vs Engine</option>
+          <option value="strong,value,engine,random">Strong vs ValueTable vs Engine vs Random</option>
+          <option value="strong,lookahead,lookahead,lookahead">Strong (fair+plans) vs 3× Lookahead</option>
+          <option value="value,engine,engine,engine">ValueTable vs 3× EngineHeuristic</option>
+        </select>
                         <button class="secondary" style="width: 100%; margin-top: 8px" id="recordGameBtn">
                             Simulate &amp; Inspect Bot Game
                         </button>
@@ -564,7 +564,7 @@
 
             function renderBotSelectors() {
                 const n = Number(document.getElementById('arenaPlayers').value);
-                const defaults = ['lookahead', 'value', 'engine', 'random', 'engine', 'value'];
+                const defaults = ['strong', 'value', 'engine', 'random', 'engine', 'value'];
                 const container = document.getElementById('arenaBots');
                 container.innerHTML = '';
                 for (let i = 0; i < n; i++) {
@@ -799,21 +799,21 @@
             }
 
             const SLIDER_SPECS = [
-              ['cityEarly', 'City value (early)', 2, 50, 0.5],
-              ['cityLate', 'City value (late)', 10, 80, 1],
-              ['plantCapEarly', 'Plant capacity (early)', 1, 20, 0.5],
-              ['plantCapLate', 'Plant capacity (late)', 1, 30, 0.5],
-              ['powerableNowEarly', 'Powerable now (early)', 0, 25, 0.5],
-              ['powerableNowLate', 'Powerable now (late)', 5, 60, 1],
-              ['auctionBidRatio', 'Auction bid ratio', 0.35, 1.15, 0.02],
-              ['expansionBonus', 'Expansion unlocks bonus', 0, 8, 0.2],
-              ['blockBonus', 'Opponent block bonus', 0, 10, 0.2],
-              ['nuclearUnlockBonus', 'Nuclear unlock bonus', 0, 10, 0.2],
-              ['specialCityBonus', 'Special city bonus', 0, 10, 0.2],
-              ['turnOrderBonus', 'Turn order bonus', 0, 10, 0.2],
-              ['fuelCostPenalty', 'Fuel cost penalty', 0, 5, 0.1],
-              ['fuelHeldMult', 'Held fuel multiplier', 0.2, 2.0, 0.05],
-              ['leaderWeight', 'Leader focus (0..1)', 0, 1, 0.05],
+                ['cityEarly', 'City value (early)', 2, 50, 0.5],
+                ['cityLate', 'City value (late)', 10, 80, 1],
+                ['plantCapEarly', 'Plant capacity (early)', 1, 20, 0.5],
+                ['plantCapLate', 'Plant capacity (late)', 1, 30, 0.5],
+                ['powerableNowEarly', 'Powerable now (early)', 0, 25, 0.5],
+                ['powerableNowLate', 'Powerable now (late)', 5, 60, 1],
+                ['auctionBidRatio', 'Auction bid ratio', 0.35, 1.15, 0.02],
+                ['expansionBonus', 'Expansion unlocks bonus', 0, 8, 0.2],
+                ['blockBonus', 'Opponent block bonus', 0, 10, 0.2],
+                ['nuclearUnlockBonus', 'Nuclear unlock bonus', 0, 10, 0.2],
+                ['specialCityBonus', 'Special city bonus', 0, 10, 0.2],
+                ['turnOrderBonus', 'Turn order bonus', 0, 10, 0.2],
+                ['fuelCostPenalty', 'Fuel cost penalty', 0, 5, 0.1],
+                ['fuelHeldMult', 'Held fuel multiplier', 0.2, 2.0, 0.05],
+                ['leaderWeight', 'Leader focus (0..1)', 0, 1, 0.05],
             ];
 
             function renderWeightSliders() {

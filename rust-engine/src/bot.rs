@@ -184,9 +184,8 @@ impl Bot for EngineHeuristicBot {
         }
         let player = &g.players[player_id as usize];
         let has_pass = legal.iter().any(|m| matches!(m, Move::Pass));
-        let rand_f = |rng: &mut u64| -> f64 {
-            ((xorshift64(rng) >> 11) as f64) / ((1u64 << 53) as f64)
-        };
+        let rand_f =
+            |rng: &mut u64| -> f64 { ((xorshift64(rng) >> 11) as f64) / ((1u64 << 53) as f64) };
 
         match g.phase {
             Phase::ColorSelection | Phase::RegionSelection => {
@@ -194,7 +193,10 @@ impl Bot for EngineHeuristicBot {
                 legal[idx].clone()
             }
             Phase::Auction => {
-                if legal.iter().any(|m| matches!(m, Move::DiscardPowerPlant { .. })) {
+                if legal
+                    .iter()
+                    .any(|m| matches!(m, Move::DiscardPowerPlant { .. }))
+                {
                     return legal
                         .into_iter()
                         .filter(|m| matches!(m, Move::DiscardPowerPlant { .. }))
@@ -251,9 +253,9 @@ impl Bot for EngineHeuristicBot {
             Phase::Resources => {
                 if player.money > 20 {
                     let find_res = |r: Resource| {
-                        legal.iter().find(|m| {
-                            matches!(m, Move::BuyResource { resource, .. } if *resource == r)
-                        })
+                        legal.iter().find(
+                            |m| matches!(m, Move::BuyResource { resource, .. } if *resource == r),
+                        )
                     };
                     let go = player.garbage_oil_hybrid_capacity;
                     if let Some(m) = find_res(Resource::Coal) {
@@ -507,7 +509,11 @@ pub fn eval_position(g: &GameState, pid: u8, w: &ValueWeights) -> f64 {
         sum_opp += v;
         opp_cnt += 1.0;
     }
-    let mean_opp = if opp_cnt > 0.0 { sum_opp / opp_cnt } else { 0.0 };
+    let mean_opp = if opp_cnt > 0.0 {
+        sum_opp / opp_cnt
+    } else {
+        0.0
+    };
     let opp_ref = w.leader_weight * best_opp + (1.0 - w.leader_weight) * mean_opp;
     my_v - opp_ref
 }
@@ -638,11 +644,12 @@ impl ValueTableBot {
                         + s2.players[me].hybrid_capacity
                         + s2.players[me].garbage_oil_hybrid_capacity,
                 );
-                s2.players[me].garbage_left = s2.players[me]
-                    .garbage_left
-                    .min(s2.players[me].garbage_capacity + s2.players[me].garbage_oil_hybrid_capacity);
-                s2.players[me].uranium_left =
-                    s2.players[me].uranium_left.min(s2.players[me].uranium_capacity);
+                s2.players[me].garbage_left = s2.players[me].garbage_left.min(
+                    s2.players[me].garbage_capacity + s2.players[me].garbage_oil_hybrid_capacity,
+                );
+                s2.players[me].uranium_left = s2.players[me]
+                    .uranium_left
+                    .min(s2.players[me].uranium_capacity);
                 let v = eval_player(&s2, me, &self.weights);
                 if v > best {
                     best = v;
@@ -659,9 +666,9 @@ impl ValueTableBot {
             let prog = (max_c / target).clamp(0.0, 1.0);
             (self.weights.cash_early * (1.0 - prog) + self.weights.cash_late * prog).max(0.25)
         };
-        let gain_elektro =
-            ((best_after_free - base_val) / cash_scale * self.weights.auction_bid_ratio).floor()
-                as i32;
+        let gain_elektro = ((best_after_free - base_val) / cash_scale
+            * self.weights.auction_bid_ratio)
+            .floor() as i32;
         gain_elektro.max(0)
     }
 
@@ -771,7 +778,8 @@ impl ValueTableBot {
                 }
             }
             Phase::Bureaucracy => {
-                let (best_mv, best_val) = choose_exact_bureaucracy_move(g, player_id, &self.weights);
+                let (best_mv, best_val) =
+                    choose_exact_bureaucracy_move(g, player_id, &self.weights);
                 scored.push((best_mv, best_val));
             }
             _ => {
@@ -824,7 +832,13 @@ impl LookaheadBot {
         }
     }
 
-    fn rollout_to_horizon(&self, mut sim: GameState, player_id: u8, target_round: u16, rng: &mut u64) -> f64 {
+    fn rollout_to_horizon(
+        &self,
+        mut sim: GameState,
+        player_id: u8,
+        target_round: u16,
+        rng: &mut u64,
+    ) -> f64 {
         let mut steps = 0usize;
         while sim.phase != Phase::GameEnd && sim.round < target_round && steps < 250 {
             let cp = sim.current_players[0];

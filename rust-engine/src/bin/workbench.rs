@@ -291,7 +291,7 @@ fn handle_client(mut stream: TcpStream) {
             let payload = serde_json::json!({
                 "engineVersion": sd.engine_version,
                 "maps": maps,
-                "bots": ["random", "engine", "value", "lookahead", "lookahead2", "custom", "custom_lookahead"],
+                "bots": ["random", "engine", "value", "lookahead", "strong", "expert", "custom", "custom_strong"],
                 "defaultWeights": ValueWeights::default(),
                 "corpusGames": corpus_games,
             });

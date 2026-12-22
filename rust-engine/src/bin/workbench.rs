@@ -415,12 +415,17 @@ fn main() {
         .and_then(|i| args.get(i + 1))
         .cloned()
         .or_else(|| {
-            let def = "rust-engine/runs/value_gen0.pgvn";
-            if Path::new(def).exists() {
-                Some(def.to_string())
-            } else {
-                None
+            for cand in [
+                "rust-engine/runs/value_gen3.pgvn",
+                "rust-engine/runs/value_gen2.pgvn",
+                "rust-engine/runs/value_gen1.pgvn",
+                "rust-engine/runs/value_gen0.pgvn",
+            ] {
+                if Path::new(cand).exists() {
+                    return Some(cand.to_string());
+                }
             }
+            None
         });
     let loaded_nn = nn_arg
         .as_ref()

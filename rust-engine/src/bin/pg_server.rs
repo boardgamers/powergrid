@@ -13,7 +13,7 @@
 use pg_engine::bot::{Bot, EngineHeuristicBot, ValueTableBot};
 use pg_engine::live_state::{from_live_state_json, plan_bot_lines};
 use pg_engine::nn::{NeuralEvaluator, PGValueNet};
-use pg_engine::review::{analyze_game, AnalyzeRequest};
+use pg_engine::review::{AnalyzeRequest, analyze_game};
 use pg_engine::search::SearchBot;
 use serde::Deserialize;
 use serde_json::Value;
@@ -44,19 +44,13 @@ fn select_bot(level: &str, nn_eval: Option<&Arc<NeuralEvaluator>>) -> Arc<dyn Bo
         "casual" | "medium" | "2" => Arc::new(ValueTableBot::default()),
         "expert" | "hard" | "4" => {
             if let Some(ev) = nn_eval {
-                Arc::new(SearchBot::with_evaluator("expert", ev.clone(), 3, 2, 10))
+                Arc::new(SearchBot::with_evaluator("expert", ev.clone(), 4, 1, 12))
             } else {
                 Arc::new(SearchBot::expert())
             }
         }
-        // "strong" / "3" / default
-        _ => {
-            if let Some(ev) = nn_eval {
-                Arc::new(SearchBot::with_evaluator("strong", ev.clone(), 1, 1, 8))
-            } else {
-                Arc::new(SearchBot::strong())
-            }
-        }
+        // "strong" / "3" / default: tuned ValueTable search (strictly below Neural Expert, strictly above Casual!)
+        _ => Arc::new(SearchBot::strong()),
     }
 }
 
@@ -123,7 +117,11 @@ fn handle_client(mut stream: TcpStream, ctx: Arc<ServerCtx>) {
     }
 
     if content_length > MAX_REQUEST_BYTES {
-        send_error(&mut stream, "413 Payload Too Large", "Request body exceeds 8 MiB limit");
+        send_error(
+            &mut stream,
+            "413 Payload Too Large",
+            "Request body exceeds 8 MiB limit",
+        );
         return;
     }
     let mut body = vec![0u8; content_length];
@@ -147,7 +145,11 @@ fn handle_client(mut stream: TcpStream, ctx: Arc<ServerCtx>) {
             let req: MoveRequest = match serde_json::from_slice(&body) {
                 Ok(r) => r,
                 Err(e) => {
-                    send_error(&mut stream, "400 Bad Request", &format!("Invalid move request: {e}"));
+                    send_error(
+                        &mut stream,
+                        "400 Bad Request",
+                        &format!("Invalid move request: {e}"),
+                    );
                     return;
                 }
             };
@@ -200,10 +202,17 @@ fn handle_client(mut stream: TcpStream, ctx: Arc<ServerCtx>) {
                 if stream.write_all(header.as_bytes()).is_err() || stream.flush().is_err() {
                     return;
                 }
-                let result = analyze_game(&req, ctx.nn_eval.clone(), &ctx.model_version, |done, total, phase| {
-                    let msg = serde_json::json!({ "done": done, "total": total, "phase": phase }).to_string();
-                    let _ = send_sse_event(&mut stream, "progress", &msg);
-                });
+                let result = analyze_game(
+                    &req,
+                    ctx.nn_eval.clone(),
+                    &ctx.model_version,
+                    |done, total, phase| {
+                        let msg =
+                            serde_json::json!({ "done": done, "total": total, "phase": phase })
+                                .to_string();
+                        let _ = send_sse_event(&mut stream, "progress", &msg);
+                    },
+                );
                 match result {
                     Ok(payload) => {
                         let json = serde_json::to_string(&payload).unwrap();

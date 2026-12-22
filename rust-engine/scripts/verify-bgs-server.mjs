@@ -25,7 +25,9 @@ const engine = require(path.join(ROOT, 'engine/dist/src/engine.js'));
 const PORT = 18791;
 const BASE = `http://127.0.0.1:${PORT}`;
 const BIN = path.join(ROOT, 'rust-engine/target/release/pg_server');
-const NN = path.join(ROOT, 'rust-engine/runs/value_gen0.pgvn');
+const NN = ['value_gen3.pgvn', 'value_gen2.pgvn', 'value_gen1.pgvn', 'value_gen0.pgvn']
+    .map((f) => path.join(ROOT, 'rust-engine/runs', f))
+    .find((p) => fs.existsSync(p)) || path.join(ROOT, 'rust-engine/runs/value_gen0.pgvn');
 
 async function waitForHealth() {
     for (let i = 0; i < 40; i++) {

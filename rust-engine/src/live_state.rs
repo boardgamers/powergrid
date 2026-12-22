@@ -4,15 +4,15 @@
 
 use crate::available_moves::available_moves;
 use crate::board::Board;
-use crate::bot::{xorshift64, Bot, EngineHeuristicBot, ValueTableBot};
+use crate::bot::{Bot, EngineHeuristicBot, ValueTableBot, xorshift64};
 use crate::deck::plant_catalogue;
 use crate::json_bridge::{move_to_json, parse_options_from_saved_state};
 use crate::setup::PLAYER_COLORS;
 use crate::state::{ColorDraftState, GameState, PlayerState, RegionDraftState};
-use crate::static_data::{static_data, PlantType, RawCity, RawConnection};
+use crate::static_data::{PlantType, RawCity, RawConnection, static_data};
 use crate::step::apply_move;
 use crate::types::{
-    DeckMode, MapId, MarketSide, Move, Phase, Plant, Resource, MAX_CITIES, MAX_PLAYERS,
+    DeckMode, MAX_CITIES, MAX_PLAYERS, MapId, MarketSide, Move, Phase, Plant, Resource,
 };
 use serde_json::Value;
 use std::collections::HashSet;
@@ -40,8 +40,11 @@ fn parse_plant_array(v: &Value) -> Vec<Plant> {
 }
 
 fn parse_u16_array(v: &Value) -> Option<Vec<u16>> {
-    v.as_array()
-        .map(|arr| arr.iter().filter_map(|x| x.as_u64().map(|n| n as u16)).collect())
+    v.as_array().map(|arr| {
+        arr.iter()
+            .filter_map(|x| x.as_u64().map(|n| n as u16))
+            .collect()
+    })
 }
 
 fn parse_raw_cities(v: &Value) -> Result<Vec<RawCity>, String> {
@@ -53,9 +56,11 @@ fn parse_raw_cities(v: &Value) -> Result<Vec<RawCity>, String> {
             region: c["region"].as_str().unwrap_or("").to_string(),
             transregional: c["transregional"].as_bool().unwrap_or(false),
             slot_costs: parse_u16_array(&c["slotCosts"]),
-            step_slots: c["stepSlots"]
-                .as_array()
-                .map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as u8)).collect()),
+            step_slots: c["stepSlots"].as_array().map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_u64().map(|n| n as u8))
+                    .collect()
+            }),
             single_occupancy: c["singleOccupancy"].as_bool().unwrap_or(false),
             min_players: c["minPlayers"].as_u64().map(|n| n as u8),
             island: c["island"].as_str().map(|s| s.to_string()),
@@ -105,9 +110,7 @@ pub fn from_live_state_json(
     options.map = Some(map_id);
     let variant = options.variant;
     let deck_mode = options.power_plant_deck.unwrap_or_else(|| {
-        if options.alternate_power_plants
-            && matches!(map_id, MapId::Europe | MapId::NorthAmerica)
-        {
+        if options.alternate_power_plants && matches!(map_id, MapId::Europe | MapId::NorthAmerica) {
             DeckMode::Deck2
         } else {
             DeckMode::Standard
@@ -215,11 +218,19 @@ pub fn from_live_state_json(
 
     let player_order: Vec<u8> = data["playerOrder"]
         .as_array()
-        .map(|a| a.iter().filter_map(|v| v.as_u64().map(|n| n as u8)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_u64().map(|n| n as u8))
+                .collect()
+        })
         .unwrap_or_else(|| (0..num_players as u8).collect());
     let current_players: Vec<u8> = data["currentPlayers"]
         .as_array()
-        .map(|a| a.iter().filter_map(|v| v.as_u64().map(|n| n as u8)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_u64().map(|n| n as u8))
+                .collect()
+        })
         .unwrap_or_default();
 
     let actual_market = parse_plant_array(&data["actualMarket"]);
@@ -277,7 +288,8 @@ pub fn from_live_state_json(
             let j = (xorshift64(rng) as usize) % (i + 1);
             unseen.swap(i, j);
         }
-        let want_non_step3 = (cards_left as usize).saturating_sub(usize::from(step3_card.is_some()));
+        let want_non_step3 =
+            (cards_left as usize).saturating_sub(usize::from(step3_card.is_some()));
         unseen.truncate(want_non_step3);
         if next_card_weak {
             if let Some(pos) = unseen.iter().position(|p| p.is_plug(deck_mode)) {
@@ -341,23 +353,35 @@ pub fn from_live_state_json(
     }
 
     let region_draft = data["regionDraft"].as_object().map(|obj| RegionDraftState {
-        regions_needed: obj.get("regionsNeeded").and_then(|v| v.as_u64()).unwrap_or(3) as u8,
+        regions_needed: obj
+            .get("regionsNeeded")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(3) as u8,
         picked: obj
             .get("picked")
             .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
             .unwrap_or_default(),
     });
     let color_draft = data["colorDraft"].as_object().map(|obj| ColorDraftState {
         picked: obj
             .get("picked")
             .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
             .unwrap_or_default(),
     });
 
     Ok(GameState {
-        coal_prices: parse_u16_array(&data["coalPrices"]).unwrap_or_else(|| board.coal_prices.clone()),
+        coal_prices: parse_u16_array(&data["coalPrices"])
+            .unwrap_or_else(|| board.coal_prices.clone()),
         oil_prices: parse_u16_array(&data["oilPrices"]).unwrap_or_else(|| board.oil_prices.clone()),
         garbage_prices: parse_u16_array(&data["garbagePrices"])
             .unwrap_or_else(|| board.garbage_prices.clone()),
@@ -429,7 +453,8 @@ pub fn from_live_state_json(
         fast_bid_count: 0,
         cities_to_step2: data["citiesToStep2"].as_u64().unwrap_or(7) as u8,
         cities_to_end_game: data["citiesToEndGame"].as_u64().unwrap_or(17) as u8,
-        cities_built_in_current_round: data["citiesBuiltInCurrentRound"].as_u64().unwrap_or(0) as u8,
+        cities_built_in_current_round: data["citiesBuiltInCurrentRound"].as_u64().unwrap_or(0)
+            as u8,
         manhattan_depletion: data["manhattanDepletion"].as_u64().unwrap_or(0) as u8,
         manhattan_open_pending: data["manhattanOpenPending"].as_bool().unwrap_or(false),
         middle_east_step2_next: data["middleEastStep2Next"].as_bool().unwrap_or(false),
@@ -443,12 +468,7 @@ pub fn from_live_state_json(
 
 /// Plan ONE complete, saveable Power Grid turn (`Move[]` JSON) for `player_id` starting from `g`.
 /// Stops cleanly at the first committed turn boundary (matching `wrapper.move` + `toSave`).
-pub fn plan_single_turn(
-    g: &GameState,
-    player_id: u8,
-    bot: &dyn Bot,
-    rng: &mut u64,
-) -> Vec<Value> {
+pub fn plan_single_turn(g: &GameState, player_id: u8, bot: &dyn Bot, rng: &mut u64) -> Vec<Value> {
     let mut sim = g.clone();
     let start_phase = sim.phase;
     let start_round = sim.round;

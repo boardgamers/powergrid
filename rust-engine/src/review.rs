@@ -164,7 +164,10 @@ fn projected_win_probs(
     // Softmax over ValueTable Elektro scores when no NN is loaded
     let raw = fallback.eval_all(g);
     let max_v = raw[..n].iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let exps: Vec<f64> = raw[..n].iter().map(|&v| ((v - max_v) / 25.0).exp()).collect();
+    let exps: Vec<f64> = raw[..n]
+        .iter()
+        .map(|&v| ((v - max_v) / 25.0).exp())
+        .collect();
     let sum: f64 = exps.iter().sum::<f64>().max(1e-9);
     exps.into_iter().map(|e| round1(100.0 * e / sum)).collect()
 }
@@ -352,7 +355,10 @@ where
             }
             let mv = parse_move_json(&g, cur_mv_json)?;
             let is_pass = matches!(mv, Move::Pass);
-            let is_commit = matches!(mv, Move::Bid(_) | Move::ChooseRegion(_) | Move::ChooseColor(_));
+            let is_commit = matches!(
+                mv,
+                Move::Bid(_) | Move::ChooseRegion(_) | Move::ChooseColor(_)
+            );
             let is_choose = matches!(mv, Move::ChoosePowerPlant(_));
             let is_discard_plant = matches!(mv, Move::DiscardPowerPlant { .. });
 

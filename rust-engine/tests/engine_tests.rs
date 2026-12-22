@@ -102,7 +102,7 @@ fn choose_regions_and_choose_colors_flow() {
 
 #[test]
 fn seat_rotated_arena_is_symmetric_and_lookahead_beats_value_table() {
-    use pg_engine::arena::{run_arena, ArenaConfig};
+    use pg_engine::arena::{ArenaConfig, run_arena};
     // Symmetry check: 4 identical ValueTableBots must score exactly 25% each under seat rotation.
     let sym = run_arena(&ArenaConfig {
         map: "Germany".into(),
@@ -129,9 +129,42 @@ fn seat_rotated_arena_is_symmetric_and_lookahead_beats_value_table() {
         deck: "standard".into(),
         num_seeds: 4,
         seat_rotated: true,
-        bots: vec!["lookahead".into(), "engine".into(), "engine".into(), "engine".into()],
+        bots: vec![
+            "lookahead".into(),
+            "engine".into(),
+            "engine".into(),
+            "engine".into(),
+        ],
         custom_weights: None,
     });
     assert_eq!(match_res.ended_games, 16);
     assert!(match_res.bots[0].win_rate > 0.65);
+}
+
+#[test]
+fn unified_features_are_finite_across_all_28_maps() {
+    use pg_engine::features::{encode_flat_state, extract_state_features, FLAT_STATE_DIM};
+    let sd = static_data();
+    for map_name in sd.standard_map_order.iter().chain(sd.custom_map_order.iter()) {
+        let map_id = MapId::from_name(map_name).unwrap();
+        let g = setup(
+            4,
+            GameOptions {
+                map: Some(map_id),
+                variant: Variant::Recharged,
+                fast_bid: true,
+                ..Default::default()
+            },
+            &format!("feat:{map_name}"),
+        );
+        let sf = extract_state_features(&g);
+        for pid in 0..4 {
+            let flat = encode_flat_state(&sf, pid);
+            assert_eq!(flat.len(), FLAT_STATE_DIM);
+            assert!(
+                flat.iter().all(|x| x.is_finite()),
+                "non-finite feature on {map_name}"
+            );
+        }
+    }
 }

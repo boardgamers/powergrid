@@ -2,7 +2,9 @@
 //! (win rates, mean rank, powered cities, cash, building-stall anomalies, round curves).
 
 use crate::available_moves::available_moves;
-use crate::bot::{eval_player, Bot, EngineHeuristicBot, LookaheadBot, RandomBot, ValueTableBot, ValueWeights};
+use crate::bot::{
+    Bot, EngineHeuristicBot, LookaheadBot, RandomBot, ValueTableBot, ValueWeights, eval_player,
+};
 use crate::setup::setup;
 use crate::static_data::static_data;
 use crate::step::{apply_move, players_sorted_by_score};
@@ -250,7 +252,12 @@ pub fn record_single_game(
             plants: g
                 .players
                 .iter()
-                .map(|p| p.power_plants.iter().map(|pp| pp.printed_number()).collect())
+                .map(|p| {
+                    p.power_plants
+                        .iter()
+                        .map(|pp| pp.printed_number())
+                        .collect()
+                })
                 .collect(),
             fuel: g
                 .players
@@ -260,7 +267,12 @@ pub fn record_single_game(
             values,
             actual_market: g.actual_market.iter().map(|p| p.printed_number()).collect(),
             future_market: g.future_market.iter().map(|p| p.printed_number()).collect(),
-            resource_markets: [g.coal_market, g.oil_market, g.garbage_market, g.uranium_market],
+            resource_markets: [
+                g.coal_market,
+                g.oil_market,
+                g.garbage_market,
+                g.uranium_market,
+            ],
         }
     };
 

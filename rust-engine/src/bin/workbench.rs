@@ -6,11 +6,11 @@
 //!   - `GET  /api/bgs/<id>`  — replay a real BGS human finished game with value timeline & top candidates
 
 use pg_engine::arena::{
-    format_move_label, make_bot, record_single_game, run_arena, ArenaConfig, RecordedFrame,
-    RecordedGame,
+    ArenaConfig, RecordedFrame, RecordedGame, format_move_label, make_bot, record_single_game,
+    run_arena,
 };
 use pg_engine::available_moves::available_moves;
-use pg_engine::bot::{eval_player, ValueTableBot, ValueWeights};
+use pg_engine::bot::{ValueTableBot, ValueWeights, eval_player};
 use pg_engine::json_bridge::{parse_move_json, parse_options_from_saved_state};
 use pg_engine::setup::setup;
 use pg_engine::static_data::static_data;
@@ -76,10 +76,7 @@ fn replay_bgs_game_for_workbench(id: &str) -> Result<BgsReviewResponse, String> 
     let data = &raw["data"];
     let meta = &raw["meta"];
 
-    let num_players = data["players"]
-        .as_array()
-        .ok_or("missing players")?
-        .len();
+    let num_players = data["players"].as_array().ok_or("missing players")?.len();
     let seed = data["seed"].as_str().ok_or("missing seed")?;
     let opts = parse_options_from_saved_state(data);
     let mut g = setup(num_players, opts, seed);
@@ -120,7 +117,12 @@ fn replay_bgs_game_for_workbench(id: &str) -> Result<BgsReviewResponse, String> 
             plants: g
                 .players
                 .iter()
-                .map(|p| p.power_plants.iter().map(|pp| pp.printed_number()).collect())
+                .map(|p| {
+                    p.power_plants
+                        .iter()
+                        .map(|pp| pp.printed_number())
+                        .collect()
+                })
                 .collect(),
             fuel: g
                 .players
@@ -130,7 +132,12 @@ fn replay_bgs_game_for_workbench(id: &str) -> Result<BgsReviewResponse, String> 
             values,
             actual_market: g.actual_market.iter().map(|p| p.printed_number()).collect(),
             future_market: g.future_market.iter().map(|p| p.printed_number()).collect(),
-            resource_markets: [g.coal_market, g.oil_market, g.garbage_market, g.uranium_market],
+            resource_markets: [
+                g.coal_market,
+                g.oil_market,
+                g.garbage_market,
+                g.uranium_market,
+            ],
         }
     };
 
@@ -193,7 +200,11 @@ fn replay_bgs_game_for_workbench(id: &str) -> Result<BgsReviewResponse, String> 
     }
 
     // Sort biggest deviations first, keep top 40 for crisp UI
-    decisions.sort_by(|a, b| b.loss.partial_cmp(&a.loss).unwrap_or(std::cmp::Ordering::Equal));
+    decisions.sort_by(|a, b| {
+        b.loss
+            .partial_cmp(&a.loss)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     decisions.truncate(40);
 
     let game = RecordedGame {
@@ -243,10 +254,7 @@ fn handle_client(mut stream: TcpStream) {
         {
             break;
         }
-        if let Some(val) = line
-            .to_ascii_lowercase()
-            .strip_prefix("content-length:")
-        {
+        if let Some(val) = line.to_ascii_lowercase().strip_prefix("content-length:") {
             content_length = val.trim().parse().unwrap_or(0);
         }
     }
@@ -298,7 +306,8 @@ fn handle_client(mut stream: TcpStream) {
                 send_response(&mut stream, "200 OK", "application/json", &json);
             }
             Err(e) => {
-                let err = serde_json::to_vec(&serde_json::json!({ "error": e.to_string() })).unwrap();
+                let err =
+                    serde_json::to_vec(&serde_json::json!({ "error": e.to_string() })).unwrap();
                 send_response(&mut stream, "400 Bad Request", "application/json", &err);
             }
         },
@@ -327,7 +336,8 @@ fn handle_client(mut stream: TcpStream) {
                 send_response(&mut stream, "200 OK", "application/json", &json);
             }
             Err(e) => {
-                let err = serde_json::to_vec(&serde_json::json!({ "error": e.to_string() })).unwrap();
+                let err =
+                    serde_json::to_vec(&serde_json::json!({ "error": e.to_string() })).unwrap();
                 send_response(&mut stream, "400 Bad Request", "application/json", &err);
             }
         },

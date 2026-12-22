@@ -1,11 +1,13 @@
-use pg_engine::arena::{run_arena, ArenaConfig};
+use pg_engine::arena::{ArenaConfig, run_arena};
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let map = args.get(1).cloned().unwrap_or_else(|| "all28".to_string());
-    let num_seeds: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(56);
-    let bots: Vec<String> = if args.len() > 3 {
-        args[3..].to_vec()
+    let raw_args: Vec<String> = std::env::args().skip(1).collect();
+    let fast_bid = raw_args.iter().any(|a| a == "--fastbid");
+    let args: Vec<String> = raw_args.into_iter().filter(|a| a != "--fastbid").collect();
+    let map = args.first().cloned().unwrap_or_else(|| "all28".to_string());
+    let num_seeds: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(56);
+    let bots: Vec<String> = if args.len() > 2 {
+        args[2..].to_vec()
     } else {
         vec![
             "value".to_string(),
@@ -19,7 +21,7 @@ fn main() {
         map,
         num_players: bots.len(),
         variant: "recharged".to_string(),
-        fast_bid: false,
+        fast_bid,
         deck: "standard".to_string(),
         num_seeds,
         seat_rotated: true,

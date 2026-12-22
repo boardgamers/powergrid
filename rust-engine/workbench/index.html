@@ -1,548 +1,965 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Power Grid AI Workbench — Rust Engine v2.0.43</title>
-<style>
-  :root {
-    color-scheme: dark;
-    --bg: #0f1218;
-    --panel: #171c26;
-    --panel-2: #1e2533;
-    --border: #2a3345;
-    --fg: #e6ecf5;
-    --muted: #8b98b0;
-    --accent: #38bdf8;
-    --green: #34d399;
-    --amber: #fbbf24;
-    --rose: #fb7185;
-    --purple: #a78bfa;
-    --orange: #fb923c;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-    background: var(--bg); color: var(--fg); line-height: 1.4;
-  }
-  header {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 14px 22px; background: var(--panel); border-bottom: 1px solid var(--border);
-  }
-  header h1 { margin: 0; font-size: 18px; letter-spacing: 0.2px; }
-  .badge {
-    display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px;
-    background: #133245; color: var(--accent); border: 1px solid #1f4d68; margin-left: 8px;
-  }
-  nav { display: flex; gap: 6px; }
-  nav button {
-    background: transparent; color: var(--muted); border: 1px solid transparent;
-    padding: 7px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px;
-  }
-  nav button.active { background: var(--panel-2); color: var(--fg); border-color: var(--border); }
-  main { max-width: 1320px; margin: 0 auto; padding: 18px 22px; }
-  .tab { display: none; }
-  .tab.active { display: block; }
-  .grid { display: grid; gap: 16px; }
-  .grid-2 { grid-template-columns: 340px 1fr; }
-  .grid-3 { grid-template-columns: repeat(3, 1fr); }
-  .card {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
-  }
-  .card h2 { margin: 0 0 12px; font-size: 15px; color: #f1f5f9; }
-  .card h3 { margin: 14px 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
-  label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
-  select, input[type="number"], input[type="text"] {
-    width: 100%; background-color: #1e2533; color: #e6ecf5; border: 1px solid var(--border);
-    border-radius: 7px; padding: 7px 9px; font-size: 13px; appearance: auto;
-  }
-  select option { background-color: #1e2533; color: #e6ecf5; }
-  .row { display: flex; gap: 8px; align-items: center; }
-  .row > * { flex: 1; }
-  button.primary {
-    background: var(--accent); color: #07131d; border: none; border-radius: 8px;
-    padding: 9px 14px; font-weight: 700; font-size: 13px; cursor: pointer; width: 100%; margin-top: 12px;
-  }
-  button.primary:disabled { opacity: 0.5; cursor: wait; }
-  button.secondary {
-    background: var(--panel-2); color: var(--fg); border: 1px solid var(--border);
-    border-radius: 7px; padding: 6px 11px; font-size: 12px; cursor: pointer;
-  }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: right; }
-  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
-  th { color: var(--muted); font-size: 11px; text-transform: uppercase; }
-  .bar-wrap { background: var(--panel-2); height: 8px; border-radius: 99px; overflow: hidden; width: 100px; display: inline-block; vertical-align: middle; margin-right: 6px; }
-  .bar { height: 100%; border-radius: 99px; }
-  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
-  .kpi { background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
-  .kpi .k { font-size: 11px; color: var(--muted); text-transform: uppercase; }
-  .kpi .v { font-size: 19px; font-weight: 700; margin-top: 2px; }
-  svg.chart { width: 100%; height: 220px; background: #111620; border: 1px solid var(--border); border-radius: 9px; display: block; }
-  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; margin: 8px 0 4px; color: var(--muted); }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
-  .slider-row { display: grid; grid-template-columns: 165px 1fr 48px; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; }
-  .slider-row input[type="range"] { width: 100%; accent-color: var(--accent); }
-  .pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 12px; background: var(--panel-2); border: 1px solid var(--border); margin: 2px; }
-  .players-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 12px; }
-  .pcard { background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
-  .pcard.active-seat { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-  .decisions-list { max-height: 260px; overflow-y: auto; font-size: 12px; }
-  .dec-item { padding: 7px 9px; border-bottom: 1px solid var(--border); cursor: pointer; }
-  .dec-item:hover { background: var(--panel-2); }
-  .muted { color: var(--muted); }
-  .status { font-size: 12px; color: var(--muted); margin-top: 8px; }
-</style>
-</head>
-<body>
-<header>
-  <div>
-    <h1 style="display:inline">⚡ Power Grid AI Workbench</h1>
-    <span class="badge" id="engineBadge">Rust Engine · 28 Maps</span>
-  </div>
-  <nav>
-    <button class="active" data-tab="arena">1. Bot Arena</button>
-    <button data-tab="replay">2. Game Replay &amp; BGS Review</button>
-    <button data-tab="weights">3. Value-Table Lab</button>
-  </nav>
-</header>
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Power Grid AI Workbench — Rust Engine v2.0.43</title>
+        <style>
+            :root {
+                color-scheme: dark;
+                --bg: #0f1218;
+                --panel: #171c26;
+                --panel-2: #1e2533;
+                --border: #2a3345;
+                --fg: #e6ecf5;
+                --muted: #8b98b0;
+                --accent: #38bdf8;
+                --green: #34d399;
+                --amber: #fbbf24;
+                --rose: #fb7185;
+                --purple: #a78bfa;
+                --orange: #fb923c;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+                background: var(--bg);
+                color: var(--fg);
+                line-height: 1.4;
+            }
+            header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 14px 22px;
+                background: var(--panel);
+                border-bottom: 1px solid var(--border);
+            }
+            header h1 {
+                margin: 0;
+                font-size: 18px;
+                letter-spacing: 0.2px;
+            }
+            .badge {
+                display: inline-block;
+                padding: 3px 9px;
+                border-radius: 999px;
+                font-size: 12px;
+                background: #133245;
+                color: var(--accent);
+                border: 1px solid #1f4d68;
+                margin-left: 8px;
+            }
+            nav {
+                display: flex;
+                gap: 6px;
+            }
+            nav button {
+                background: transparent;
+                color: var(--muted);
+                border: 1px solid transparent;
+                padding: 7px 14px;
+                border-radius: 8px;
+                cursor: pointer;
+                font-weight: 600;
+                font-size: 13px;
+            }
+            nav button.active {
+                background: var(--panel-2);
+                color: var(--fg);
+                border-color: var(--border);
+            }
+            main {
+                max-width: 1320px;
+                margin: 0 auto;
+                padding: 18px 22px;
+            }
+            .tab {
+                display: none;
+            }
+            .tab.active {
+                display: block;
+            }
+            .grid {
+                display: grid;
+                gap: 16px;
+            }
+            .grid-2 {
+                grid-template-columns: 340px 1fr;
+            }
+            .grid-3 {
+                grid-template-columns: repeat(3, 1fr);
+            }
+            .card {
+                background: var(--panel);
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                padding: 16px;
+            }
+            .card h2 {
+                margin: 0 0 12px;
+                font-size: 15px;
+                color: #f1f5f9;
+            }
+            .card h3 {
+                margin: 14px 0 8px;
+                font-size: 13px;
+                color: var(--muted);
+                text-transform: uppercase;
+                letter-spacing: 0.5px;
+            }
+            label {
+                display: block;
+                font-size: 12px;
+                color: var(--muted);
+                margin: 8px 0 4px;
+            }
+            select,
+            input[type='number'],
+            input[type='text'] {
+                width: 100%;
+                background-color: #1e2533;
+                color: #e6ecf5;
+                border: 1px solid var(--border);
+                border-radius: 7px;
+                padding: 7px 9px;
+                font-size: 13px;
+                appearance: auto;
+            }
+            select option {
+                background-color: #1e2533;
+                color: #e6ecf5;
+            }
+            .row {
+                display: flex;
+                gap: 8px;
+                align-items: center;
+            }
+            .row > * {
+                flex: 1;
+            }
+            button.primary {
+                background: var(--accent);
+                color: #07131d;
+                border: none;
+                border-radius: 8px;
+                padding: 9px 14px;
+                font-weight: 700;
+                font-size: 13px;
+                cursor: pointer;
+                width: 100%;
+                margin-top: 12px;
+            }
+            button.primary:disabled {
+                opacity: 0.5;
+                cursor: wait;
+            }
+            button.secondary {
+                background: var(--panel-2);
+                color: var(--fg);
+                border: 1px solid var(--border);
+                border-radius: 7px;
+                padding: 6px 11px;
+                font-size: 12px;
+                cursor: pointer;
+            }
+            table {
+                width: 100%;
+                border-collapse: collapse;
+                font-size: 13px;
+            }
+            th,
+            td {
+                padding: 8px 10px;
+                border-bottom: 1px solid var(--border);
+                text-align: right;
+            }
+            th:first-child,
+            td:first-child,
+            th:nth-child(2),
+            td:nth-child(2) {
+                text-align: left;
+            }
+            th {
+                color: var(--muted);
+                font-size: 11px;
+                text-transform: uppercase;
+            }
+            .bar-wrap {
+                background: var(--panel-2);
+                height: 8px;
+                border-radius: 99px;
+                overflow: hidden;
+                width: 100px;
+                display: inline-block;
+                vertical-align: middle;
+                margin-right: 6px;
+            }
+            .bar {
+                height: 100%;
+                border-radius: 99px;
+            }
+            .kpi-row {
+                display: grid;
+                grid-template-columns: repeat(4, 1fr);
+                gap: 10px;
+                margin-bottom: 14px;
+            }
+            .kpi {
+                background: var(--panel-2);
+                border: 1px solid var(--border);
+                border-radius: 9px;
+                padding: 10px 12px;
+            }
+            .kpi .k {
+                font-size: 11px;
+                color: var(--muted);
+                text-transform: uppercase;
+            }
+            .kpi .v {
+                font-size: 19px;
+                font-weight: 700;
+                margin-top: 2px;
+            }
+            svg.chart {
+                width: 100%;
+                height: 220px;
+                background: #111620;
+                border: 1px solid var(--border);
+                border-radius: 9px;
+                display: block;
+            }
+            .legend {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 12px;
+                font-size: 12px;
+                margin: 8px 0 4px;
+                color: var(--muted);
+            }
+            .dot {
+                display: inline-block;
+                width: 10px;
+                height: 10px;
+                border-radius: 50%;
+                margin-right: 5px;
+                vertical-align: middle;
+            }
+            .slider-row {
+                display: grid;
+                grid-template-columns: 165px 1fr 48px;
+                align-items: center;
+                gap: 8px;
+                margin: 6px 0;
+                font-size: 12px;
+            }
+            .slider-row input[type='range'] {
+                width: 100%;
+                accent-color: var(--accent);
+            }
+            .pill {
+                display: inline-block;
+                padding: 2px 7px;
+                border-radius: 6px;
+                font-size: 12px;
+                background: var(--panel-2);
+                border: 1px solid var(--border);
+                margin: 2px;
+            }
+            .players-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+                gap: 10px;
+                margin-top: 12px;
+            }
+            .pcard {
+                background: var(--panel-2);
+                border: 1px solid var(--border);
+                border-radius: 9px;
+                padding: 10px 12px;
+            }
+            .pcard.active-seat {
+                border-color: var(--accent);
+                box-shadow: 0 0 0 1px var(--accent) inset;
+            }
+            .decisions-list {
+                max-height: 260px;
+                overflow-y: auto;
+                font-size: 12px;
+            }
+            .dec-item {
+                padding: 7px 9px;
+                border-bottom: 1px solid var(--border);
+                cursor: pointer;
+            }
+            .dec-item:hover {
+                background: var(--panel-2);
+            }
+            .muted {
+                color: var(--muted);
+            }
+            .status {
+                font-size: 12px;
+                color: var(--muted);
+                margin-top: 8px;
+            }
+        </style>
+    </head>
+    <body>
+        <header>
+            <div>
+                <h1 style="display: inline">⚡ Power Grid AI Workbench</h1>
+                <span class="badge" id="engineBadge">Rust Engine · 28 Maps</span>
+            </div>
+            <nav>
+                <button class="active" data-tab="arena">1. Bot Arena</button>
+                <button data-tab="replay">2. Game Replay &amp; BGS Review</button>
+                <button data-tab="weights">3. Value-Table Lab</button>
+            </nav>
+        </header>
 
-<main>
-  <!-- TAB 1: ARENA -->
-  <section id="tab-arena" class="tab active">
-    <div class="grid grid-2">
-      <div class="card">
-        <h2>Tournament Setup</h2>
-        <label>Map</label>
-        <select id="arenaMap"><option value="all28">All 28 Maps (cycling)</option></select>
-        <div class="row">
-          <div>
-            <label>Players</label>
-            <select id="arenaPlayers">
-              <option value="2">2</option><option value="3">3</option>
-              <option value="4" selected>4</option><option value="5">5</option><option value="6">6</option>
-            </select>
-          </div>
-          <div>
-            <label>Variant</label>
-            <select id="arenaVariant">
-              <option value="recharged" selected>Recharged</option>
-              <option value="original">Original</option>
-            </select>
-          </div>
-        </div>
-        <div class="row">
-          <div>
-            <label>Deck</label>
-            <select id="arenaDeck">
-              <option value="standard" selected>standard</option>
-              <option value="deck1">deck1</option>
-              <option value="deck2">deck2</option>
-              <option value="shuffled">shuffled</option>
-              <option value="shuffledUnique">shuffledUnique</option>
-            </select>
-          </div>
-          <div>
-            <label>Seeds (× seats rotated)</label>
-            <input id="arenaSeeds" type="number" value="28" min="1" max="200" />
-          </div>
-        </div>
-        <label style="margin-top:10px"><input type="checkbox" id="arenaFastBid" /> Fast Bid (sealed auction)</label>
-        <h3>Seat Bots</h3>
-        <div id="arenaBots"></div>
-        <button class="primary" id="runArenaBtn">Run Seat-Rotated Tournament</button>
-        <div class="status" id="arenaStatus">Ready.</div>
-      </div>
+        <main>
+            <!-- TAB 1: ARENA -->
+            <section id="tab-arena" class="tab active">
+                <div class="grid grid-2">
+                    <div class="card">
+                        <h2>Tournament Setup</h2>
+                        <label>Map</label>
+                        <select id="arenaMap">
+                            <option value="all28">All 28 Maps (cycling)</option>
+                        </select>
+                        <div class="row">
+                            <div>
+                                <label>Players</label>
+                                <select id="arenaPlayers">
+                                    <option value="2">2</option>
+                                    <option value="3">3</option>
+                                    <option value="4" selected>4</option>
+                                    <option value="5">5</option>
+                                    <option value="6">6</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label>Variant</label>
+                                <select id="arenaVariant">
+                                    <option value="recharged" selected>Recharged</option>
+                                    <option value="original">Original</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div>
+                                <label>Deck</label>
+                                <select id="arenaDeck">
+                                    <option value="standard" selected>standard</option>
+                                    <option value="deck1">deck1</option>
+                                    <option value="deck2">deck2</option>
+                                    <option value="shuffled">shuffled</option>
+                                    <option value="shuffledUnique">shuffledUnique</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label>Seeds (× seats rotated)</label>
+                                <input id="arenaSeeds" type="number" value="28" min="1" max="200" />
+                            </div>
+                        </div>
+                                <label style="margin-top:10px"><input type="checkbox" id="arenaFastBid" checked /> Fast Bid (sealed auction)</label>
+                        <h3>Seat Bots</h3>
+                        <div id="arenaBots"></div>
+                        <button class="primary" id="runArenaBtn">Run Seat-Rotated Tournament</button>
+                        <div class="status" id="arenaStatus">Ready.</div>
+                    </div>
 
-      <div class="card">
-        <h2>Results &amp; Diagnostics</h2>
-        <div class="kpi-row">
-          <div class="kpi"><div class="k">Games</div><div class="v" id="kpiGames">—</div></div>
-          <div class="kpi"><div class="k">Throughput</div><div class="v" id="kpiSpeed">—</div></div>
-          <div class="kpi"><div class="k">Atomic Moves</div><div class="v" id="kpiMoves">—</div></div>
-          <div class="kpi"><div class="k">Wall Time</div><div class="v" id="kpiTime">—</div></div>
-        </div>
-        <table id="arenaTable">
-          <thead>
-            <tr><th>Slot</th><th>Bot</th><th>Win Rate</th><th>Avg Rank</th><th>Powered</th><th>Cities</th><th>Money</th><th>Build Stall</th></tr>
-          </thead>
-          <tbody><tr><td colspan="8" class="muted" style="text-align:center;padding:24px">Run a tournament to see results</td></tr></tbody>
-        </table>
-        <h3>Average Cities Built by Round</h3>
-        <div class="legend" id="arenaLegend"></div>
-        <svg id="arenaChart" class="chart" viewBox="0 0 800 220"></svg>
-      </div>
-    </div>
-  </section>
+                    <div class="card">
+                        <h2>Results &amp; Diagnostics</h2>
+                        <div class="kpi-row">
+                            <div class="kpi">
+                                <div class="k">Games</div>
+                                <div class="v" id="kpiGames">—</div>
+                            </div>
+                            <div class="kpi">
+                                <div class="k">Throughput</div>
+                                <div class="v" id="kpiSpeed">—</div>
+                            </div>
+                            <div class="kpi">
+                                <div class="k">Atomic Moves</div>
+                                <div class="v" id="kpiMoves">—</div>
+                            </div>
+                            <div class="kpi">
+                                <div class="k">Wall Time</div>
+                                <div class="v" id="kpiTime">—</div>
+                            </div>
+                        </div>
+                        <table id="arenaTable">
+                            <thead>
+                                <tr>
+                                    <th>Slot</th>
+                                    <th>Bot</th>
+                                    <th>Win Rate</th>
+                                    <th>Avg Rank</th>
+                                    <th>Powered</th>
+                                    <th>Cities</th>
+                                    <th>Money</th>
+                                    <th>Build Stall</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td colspan="8" class="muted" style="text-align: center; padding: 24px">
+                                        Run a tournament to see results
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <h3>Average Cities Built by Round</h3>
+                        <div class="legend" id="arenaLegend"></div>
+                        <svg id="arenaChart" class="chart" viewBox="0 0 800 220"></svg>
+                    </div>
+                </div>
+            </section>
 
-  <!-- TAB 2: REPLAY & BGS REVIEW -->
-  <section id="tab-replay" class="tab">
-    <div class="grid grid-2">
-      <div class="card">
-        <h2>Load Game</h2>
-        <h3>Real Finished BGS Human Games</h3>
-        <select id="bgsGameSelect"></select>
-        <button class="primary" id="loadBgsBtn">Inspect BGS Human Game</button>
+            <!-- TAB 2: REPLAY & BGS REVIEW -->
+            <section id="tab-replay" class="tab">
+                <div class="grid grid-2">
+                    <div class="card">
+                        <h2>Load Game</h2>
+                        <h3>Real Finished BGS Human Games</h3>
+                        <select id="bgsGameSelect"></select>
+                        <button class="primary" id="loadBgsBtn">Inspect BGS Human Game</button>
 
-        <h3>Or Record Fresh Bot Game</h3>
-        <label>Map</label>
-        <select id="recMap"></select>
-        <div class="row">
-          <div><label>Seed</label><input id="recSeed" type="text" value="inspect-1" /></div>
-          <div><label>Variant</label><select id="recVariant"><option value="recharged" selected>Recharged</option><option value="original">Original</option></select></div>
-        </div>
-        <label>4p Lineup</label>
-        <select id="recLineup">
-          <option value="lookahead,value,engine,random">Lookahead vs Value vs Engine vs Random</option>
-          <option value="lookahead,value,value,value">Lookahead vs 3× ValueTable</option>
-          <option value="value,engine,engine,engine">ValueTable vs 3× EngineHeuristic</option>
-          <option value="custom,value,engine,engine">Custom Weights vs Value &amp; 2× Engine</option>
-        </select>
-        <button class="secondary" style="width:100%;margin-top:8px" id="recordGameBtn">Simulate &amp; Inspect Bot Game</button>
+                        <h3>Or Record Fresh Bot Game</h3>
+                        <label>Map</label>
+                        <select id="recMap"></select>
+                        <div class="row">
+                            <div><label>Seed</label><input id="recSeed" type="text" value="inspect-1" /></div>
+                            <div>
+                                <label>Variant</label
+                                ><select id="recVariant">
+                                    <option value="recharged" selected>Recharged</option>
+                                    <option value="original">Original</option>
+                                </select>
+                            </div>
+                        </div>
+                        <label>4p Lineup</label>
+                        <select id="recLineup">
+                            <option value="lookahead,value,engine,random">
+                                Lookahead vs Value vs Engine vs Random
+                            </option>
+                            <option value="lookahead,value,value,value">Lookahead vs 3× ValueTable</option>
+                            <option value="value,engine,engine,engine">ValueTable vs 3× EngineHeuristic</option>
+                            <option value="custom,value,engine,engine">Custom Weights vs Value &amp; 2× Engine</option>
+                        </select>
+                        <button class="secondary" style="width: 100%; margin-top: 8px" id="recordGameBtn">
+                            Simulate &amp; Inspect Bot Game
+                        </button>
 
-        <h3>Key Deviations (AI Review Prototype)</h3>
-        <div class="decisions-list" id="decisionsList"><div class="muted">Load a BGS human game to inspect biggest value deviations.</div></div>
-      </div>
+                        <h3>Key Deviations (AI Review Prototype)</h3>
+                        <div class="decisions-list" id="decisionsList">
+                            <div class="muted">Load a BGS human game to inspect biggest value deviations.</div>
+                        </div>
+                    </div>
 
-      <div class="card">
-        <div class="row" style="justify-content:space-between;margin-bottom:8px">
-          <h2 id="replayTitle" style="margin:0">No game loaded</h2>
-          <div style="flex:0 0 auto">
-            <button class="secondary" id="prevStepBtn">◀ Prev</button>
-            <button class="secondary" id="nextStepBtn">Next ▶</button>
-            <button class="secondary" id="endStepBtn">End ⏭</button>
-          </div>
-        </div>
-        <input type="range" id="stepSlider" min="0" max="0" value="0" style="width:100%;accent-color:var(--accent)" />
-        <div class="row" style="margin:6px 0 10px;font-size:13px">
-          <div id="frameHeadline">Step 0</div>
-          <div style="text-align:right" id="frameMarket" class="muted"></div>
-        </div>
-        <div class="legend" id="replayLegend"></div>
-        <svg id="replayChart" class="chart" viewBox="0 0 800 220"></svg>
-        <div class="players-grid" id="playersGrid"></div>
-      </div>
-    </div>
-  </section>
+                    <div class="card">
+                        <div class="row" style="justify-content: space-between; margin-bottom: 8px">
+                            <h2 id="replayTitle" style="margin: 0">No game loaded</h2>
+                            <div style="flex: 0 0 auto">
+                                <button class="secondary" id="prevStepBtn">◀ Prev</button>
+                                <button class="secondary" id="nextStepBtn">Next ▶</button>
+                                <button class="secondary" id="endStepBtn">End ⏭</button>
+                            </div>
+                        </div>
+                        <input
+                            type="range"
+                            id="stepSlider"
+                            min="0"
+                            max="0"
+                            value="0"
+                            style="width: 100%; accent-color: var(--accent)"
+                        />
+                        <div class="row" style="margin: 6px 0 10px; font-size: 13px">
+                            <div id="frameHeadline">Step 0</div>
+                            <div style="text-align: right" id="frameMarket" class="muted"></div>
+                        </div>
+                        <div class="legend" id="replayLegend"></div>
+                        <svg id="replayChart" class="chart" viewBox="0 0 800 220"></svg>
+                        <div class="players-grid" id="playersGrid"></div>
+                    </div>
+                </div>
+            </section>
 
-  <!-- TAB 3: WEIGHT LAB -->
-  <section id="tab-weights" class="tab">
-    <div class="grid grid-2">
-      <div class="card">
-        <h2>Interpretable Value Conversion Table (Elektro)</h2>
-        <div id="weightSliders"></div>
-        <div class="row" style="margin-top:10px">
-          <button class="secondary" id="resetWeightsBtn">Reset Defaults</button>
-        </div>
-        <button class="primary" id="testWeightsBtn">Benchmark Custom vs 3× Default ValueTable (80 games)</button>
-        <div class="status" id="weightStatus">Adjust any weight and click Benchmark — takes &lt;0.1s!</div>
-      </div>
-      <div class="card">
-        <h2>Live A/B Benchmark</h2>
-        <table id="weightTable">
-          <thead><tr><th>Slot</th><th>Bot</th><th>Win Rate</th><th>Avg Rank</th><th>Powered</th><th>Cities</th><th>Money</th><th>Build Stall</th></tr></thead>
-          <tbody><tr><td colspan="8" class="muted" style="text-align:center;padding:24px">Run a benchmark to evaluate your weights</td></tr></tbody>
-        </table>
-        <h3>Current Weights JSON</h3>
-        <pre id="weightsJson" style="background:#111620;border:1px solid var(--border);border-radius:8px;padding:12px;font-size:12px;overflow:auto"></pre>
-      </div>
-    </div>
-  </section>
-</main>
+            <!-- TAB 3: WEIGHT LAB -->
+            <section id="tab-weights" class="tab">
+                <div class="grid grid-2">
+                    <div class="card">
+                        <h2>Interpretable Value Conversion Table (Elektro)</h2>
+                        <div id="weightSliders"></div>
+                        <div class="row" style="margin-top: 10px">
+                            <button class="secondary" id="resetWeightsBtn">Reset Defaults</button>
+                        </div>
+                        <button class="primary" id="testWeightsBtn">
+                            Benchmark Custom vs 3× Default ValueTable (80 games)
+                        </button>
+                        <div class="status" id="weightStatus">
+                            Adjust any weight and click Benchmark — takes &lt;0.1s!
+                        </div>
+                    </div>
+                    <div class="card">
+                        <h2>Live A/B Benchmark</h2>
+                        <table id="weightTable">
+                            <thead>
+                                <tr>
+                                    <th>Slot</th>
+                                    <th>Bot</th>
+                                    <th>Win Rate</th>
+                                    <th>Avg Rank</th>
+                                    <th>Powered</th>
+                                    <th>Cities</th>
+                                    <th>Money</th>
+                                    <th>Build Stall</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td colspan="8" class="muted" style="text-align: center; padding: 24px">
+                                        Run a benchmark to evaluate your weights
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <h3>Current Weights JSON</h3>
+                        <pre
+                            id="weightsJson"
+                            style="
+                                background: #111620;
+                                border: 1px solid var(--border);
+                                border-radius: 8px;
+                                padding: 12px;
+                                font-size: 12px;
+                                overflow: auto;
+                            "
+                        ></pre>
+                    </div>
+                </div>
+            </section>
+        </main>
 
-<script>
-const COLORS = ['#38bdf8', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#fb923c'];
-let META = null;
-let WEIGHTS = null;
-let CURRENT_GAME = null;
+        <script>
+            const COLORS = ['#38bdf8', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#fb923c'];
+            let META = null;
+            let WEIGHTS = null;
+            let CURRENT_GAME = null;
 
-// Tab switching
-document.querySelectorAll('nav button').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
-  });
-});
+            // Tab switching
+            document.querySelectorAll('nav button').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('nav button').forEach((b) => b.classList.remove('active'));
+                    document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+                    btn.classList.add('active');
+                    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+                });
+            });
 
-function renderBotSelectors() {
-  const n = Number(document.getElementById('arenaPlayers').value);
-  const defaults = ['lookahead', 'value', 'engine', 'random', 'engine', 'value'];
-  const container = document.getElementById('arenaBots');
-  container.innerHTML = '';
-  for (let i = 0; i < n; i++) {
-    const sel = document.createElement('select');
-    sel.dataset.slot = i;
-    sel.style.marginBottom = '6px';
-    for (const b of META.bots) {
-      const opt = document.createElement('option');
-      opt.value = b; opt.textContent = `Seat ${i}: ${b}`;
-      if (b === defaults[i]) opt.selected = true;
-      sel.appendChild(opt);
-    }
-    container.appendChild(sel);
-  }
-}
+            function renderBotSelectors() {
+                const n = Number(document.getElementById('arenaPlayers').value);
+                const defaults = ['lookahead', 'value', 'engine', 'random', 'engine', 'value'];
+                const container = document.getElementById('arenaBots');
+                container.innerHTML = '';
+                for (let i = 0; i < n; i++) {
+                    const sel = document.createElement('select');
+                    sel.dataset.slot = i;
+                    sel.style.marginBottom = '6px';
+                    for (const b of META.bots) {
+                        const opt = document.createElement('option');
+                        opt.value = b;
+                        opt.textContent = `Seat ${i}: ${b}`;
+                        if (b === defaults[i]) opt.selected = true;
+                        sel.appendChild(opt);
+                    }
+                    container.appendChild(sel);
+                }
+            }
 
-function drawLineChart(svgEl, seriesList, xLabelFn, yUnit) {
-  const W = 800, H = 220, padL = 44, padR = 16, padT = 16, padB = 26;
-  let maxX = 1, maxY = 1, minY = 0;
-  for (const s of seriesList) {
-    for (const pt of s.points) {
-      if (pt.x > maxX) maxX = pt.x;
-      if (pt.y > maxY) maxY = pt.y;
-      if (pt.y < minY) minY = pt.y;
-    }
-  }
-  const spanY = Math.max(1, maxY - minY);
-  const sx = x => padL + (x / Math.max(1, maxX)) * (W - padL - padR);
-  const sy = y => H - padB - ((y - minY) / spanY) * (H - padT - padB);
+            function drawLineChart(svgEl, seriesList, xLabelFn, yUnit) {
+                const W = 800,
+                    H = 220,
+                    padL = 44,
+                    padR = 16,
+                    padT = 16,
+                    padB = 26;
+                let maxX = 1,
+                    maxY = 1,
+                    minY = 0;
+                for (const s of seriesList) {
+                    for (const pt of s.points) {
+                        if (pt.x > maxX) maxX = pt.x;
+                        if (pt.y > maxY) maxY = pt.y;
+                        if (pt.y < minY) minY = pt.y;
+                    }
+                }
+                const spanY = Math.max(1, maxY - minY);
+                const sx = (x) => padL + (x / Math.max(1, maxX)) * (W - padL - padR);
+                const sy = (y) => H - padB - ((y - minY) / spanY) * (H - padT - padB);
 
-  let html = '';
-  for (let k = 0; k <= 4; k++) {
-    const v = minY + (spanY * k) / 4;
-    const y = sy(v);
-    html += `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="#232c3d" stroke-width="1"/>`;
-    html += `<text x="${padL-6}" y="${y+4}" text-anchor="end" fill="#8b98b0" font-size="11">${v.toFixed(0)}${yUnit}</text>`;
-  }
-  for (const s of seriesList) {
-    if (!s.points.length) continue;
-    const d = s.points.map((pt, idx) => `${idx===0?'M':'L'}${sx(pt.x).toFixed(1)},${sy(pt.y).toFixed(1)}`).join(' ');
-    html += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.2"/>`;
-  }
-  if (typeof xLabelFn === 'number') {
-    const cx = sx(xLabelFn);
-    html += `<line x1="${cx}" y1="${padT}" x2="${cx}" y2="${H-padB}" stroke="#e2e8f0" stroke-dasharray="4 3" stroke-width="1.2"/>`;
-  }
-  svgEl.innerHTML = html;
-}
+                let html = '';
+                for (let k = 0; k <= 4; k++) {
+                    const v = minY + (spanY * k) / 4;
+                    const y = sy(v);
+                    html += `<line x1="${padL}" y1="${y}" x2="${
+                        W - padR
+                    }" y2="${y}" stroke="#232c3d" stroke-width="1"/>`;
+                    html += `<text x="${padL - 6}" y="${
+                        y + 4
+                    }" text-anchor="end" fill="#8b98b0" font-size="11">${v.toFixed(0)}${yUnit}</text>`;
+                }
+                for (const s of seriesList) {
+                    if (!s.points.length) continue;
+                    const d = s.points
+                        .map((pt, idx) => `${idx === 0 ? 'M' : 'L'}${sx(pt.x).toFixed(1)},${sy(pt.y).toFixed(1)}`)
+                        .join(' ');
+                    html += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.2"/>`;
+                }
+                if (typeof xLabelFn === 'number') {
+                    const cx = sx(xLabelFn);
+                    html += `<line x1="${cx}" y1="${padT}" x2="${cx}" y2="${
+                        H - padB
+                    }" stroke="#e2e8f0" stroke-dasharray="4 3" stroke-width="1.2"/>`;
+                }
+                svgEl.innerHTML = html;
+            }
 
-function renderArenaTable(tbody, bots) {
-  tbody.innerHTML = bots.map((b, i) => `
+            function renderArenaTable(tbody, bots) {
+                tbody.innerHTML = bots
+                    .map(
+                        (b, i) => `
     <tr>
-      <td><span class="dot" style="background:${COLORS[i%COLORS.length]}"></span>${b.slot}</td>
+      <td><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>${b.slot}</td>
       <td><strong>${b.name}</strong></td>
-      <td><span class="bar-wrap"><span class="bar" style="width:${(b.winRate*100).toFixed(1)}%;background:${COLORS[i%COLORS.length]}"></span></span>${(b.winRate*100).toFixed(1)}%</td>
+      <td><span class="bar-wrap"><span class="bar" style="width:${(b.winRate * 100).toFixed(1)}%;background:${
+                            COLORS[i % COLORS.length]
+                        }"></span></span>${(b.winRate * 100).toFixed(1)}%</td>
       <td>${b.meanRank.toFixed(2)}</td>
       <td>${b.meanPowered.toFixed(2)}</td>
       <td>${b.meanCities.toFixed(2)}</td>
       <td>$${b.meanMoney.toFixed(1)}</td>
-      <td>${(b.buildingStallRate*100).toFixed(1)}%</td>
+      <td>${(b.buildingStallRate * 100).toFixed(1)}%</td>
     </tr>
-  `).join('');
-}
+  `
+                    )
+                    .join('');
+            }
 
-async function runArena() {
-  const btn = document.getElementById('runArenaBtn');
-  btn.disabled = true;
-  document.getElementById('arenaStatus').textContent = 'Running multi-threaded tournament...';
-  try {
-    const bots = [...document.querySelectorAll('#arenaBots select')].map(s => s.value);
-    const body = {
-      map: document.getElementById('arenaMap').value,
-      numPlayers: Number(document.getElementById('arenaPlayers').value),
-      variant: document.getElementById('arenaVariant').value,
-      fastBid: document.getElementById('arenaFastBid').checked,
-      deck: document.getElementById('arenaDeck').value,
-      numSeeds: Number(document.getElementById('arenaSeeds').value),
-      seatRotated: true,
-      bots,
-      customWeights: WEIGHTS,
-    };
-    const res = await fetch('/api/arena', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
-    const data = await res.json();
-    document.getElementById('kpiGames').textContent = `${data.endedGames}/${data.totalGames}`;
-    document.getElementById('kpiSpeed').textContent = `${data.gamesPerSec.toFixed(0)} g/s`;
-    document.getElementById('kpiMoves').textContent = data.totalMoves.toLocaleString();
-    document.getElementById('kpiTime').textContent = `${data.elapsedSecs.toFixed(2)}s`;
-    renderArenaTable(document.querySelector('#arenaTable tbody'), data.bots);
-    document.getElementById('arenaLegend').innerHTML = data.bots.map((b, i) =>
-      `<span><span class="dot" style="background:${COLORS[i%COLORS.length]}"></span>Seat ${b.slot}: ${b.name}</span>`
-    ).join('');
-    drawLineChart(
-      document.getElementById('arenaChart'),
-      data.bots.map((b, i) => ({
-        color: COLORS[i%COLORS.length],
-        points: b.roundCurve.map(pt => ({ x: pt.round, y: pt.meanCities }))
-      })),
-      null, ''
-    );
-    document.getElementById('arenaStatus').textContent = `Done in ${data.elapsedSecs.toFixed(2)}s (${data.gamesPerSec.toFixed(1)} games/sec).`;
-  } finally {
-    btn.disabled = false;
-  }
-}
+            async function runArena() {
+                const btn = document.getElementById('runArenaBtn');
+                btn.disabled = true;
+                document.getElementById('arenaStatus').textContent = 'Running multi-threaded tournament...';
+                try {
+                    const bots = [...document.querySelectorAll('#arenaBots select')].map((s) => s.value);
+                    const body = {
+                        map: document.getElementById('arenaMap').value,
+                        numPlayers: Number(document.getElementById('arenaPlayers').value),
+                        variant: document.getElementById('arenaVariant').value,
+                        fastBid: document.getElementById('arenaFastBid').checked,
+                        deck: document.getElementById('arenaDeck').value,
+                        numSeeds: Number(document.getElementById('arenaSeeds').value),
+                        seatRotated: true,
+                        bots,
+                        customWeights: WEIGHTS,
+                    };
+                    const res = await fetch('/api/arena', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body),
+                    });
+                    const data = await res.json();
+                    document.getElementById('kpiGames').textContent = `${data.endedGames}/${data.totalGames}`;
+                    document.getElementById('kpiSpeed').textContent = `${data.gamesPerSec.toFixed(0)} g/s`;
+                    document.getElementById('kpiMoves').textContent = data.totalMoves.toLocaleString();
+                    document.getElementById('kpiTime').textContent = `${data.elapsedSecs.toFixed(2)}s`;
+                    renderArenaTable(document.querySelector('#arenaTable tbody'), data.bots);
+                    document.getElementById('arenaLegend').innerHTML = data.bots
+                        .map(
+                            (b, i) =>
+                                `<span><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>Seat ${
+                                    b.slot
+                                }: ${b.name}</span>`
+                        )
+                        .join('');
+                    drawLineChart(
+                        document.getElementById('arenaChart'),
+                        data.bots.map((b, i) => ({
+                            color: COLORS[i % COLORS.length],
+                            points: b.roundCurve.map((pt) => ({ x: pt.round, y: pt.meanCities })),
+                        })),
+                        null,
+                        ''
+                    );
+                    document.getElementById('arenaStatus').textContent = `Done in ${data.elapsedSecs.toFixed(
+                        2
+                    )}s (${data.gamesPerSec.toFixed(1)} games/sec).`;
+                } finally {
+                    btn.disabled = false;
+                }
+            }
 
-function showFrame(idx) {
-  if (!CURRENT_GAME) return;
-  const f = CURRENT_GAME.frames[idx];
-  document.getElementById('stepSlider').value = idx;
-  document.getElementById('frameHeadline').innerHTML =
-    `<strong>Step ${f.stepIndex}/${CURRENT_GAME.frames.length-1}</strong> · Round ${f.round} · Step ${f.step} · ${f.phase} — ` +
-    (f.actor !== null ? `<span style="color:${COLORS[f.actor%COLORS.length]}"><strong>${CURRENT_GAME.botNames[f.actor]}</strong></span>: ${f.moveLabel}` : f.moveLabel);
-  document.getElementById('frameMarket').textContent =
-    `Actual: [${f.actualMarket.join(', ')}] · Future: [${f.futureMarket.join(', ')}] · Fuel: C${f.resourceMarkets[0]} O${f.resourceMarkets[1]} G${f.resourceMarkets[2]} U${f.resourceMarkets[3]}`;
+            function showFrame(idx) {
+                if (!CURRENT_GAME) return;
+                const f = CURRENT_GAME.frames[idx];
+                document.getElementById('stepSlider').value = idx;
+                document.getElementById('frameHeadline').innerHTML =
+                    `<strong>Step ${f.stepIndex}/${CURRENT_GAME.frames.length - 1}</strong> · Round ${f.round} · Step ${
+                        f.step
+                    } · ${f.phase} — ` +
+                    (f.actor !== null
+                        ? `<span style="color:${COLORS[f.actor % COLORS.length]}"><strong>${
+                              CURRENT_GAME.botNames[f.actor]
+                          }</strong></span>: ${f.moveLabel}`
+                        : f.moveLabel);
+                document.getElementById('frameMarket').textContent = `Actual: [${f.actualMarket.join(
+                    ', '
+                )}] · Future: [${f.futureMarket.join(', ')}] · Fuel: C${f.resourceMarkets[0]} O${
+                    f.resourceMarkets[1]
+                } G${f.resourceMarkets[2]} U${f.resourceMarkets[3]}`;
 
-  // Downsample frames for fast smooth SVG timeline
-  const stepStride = Math.max(1, Math.floor(CURRENT_GAME.frames.length / 180));
-  const series = CURRENT_GAME.botNames.map((name, seat) => ({
-    color: COLORS[seat%COLORS.length],
-    points: CURRENT_GAME.frames
-      .filter((_, k) => k % stepStride === 0 || k === CURRENT_GAME.frames.length - 1)
-      .map(fr => ({ x: fr.stepIndex, y: fr.values[seat] }))
-  }));
-  drawLineChart(document.getElementById('replayChart'), series, f.stepIndex, '⚡');
+                // Downsample frames for fast smooth SVG timeline
+                const stepStride = Math.max(1, Math.floor(CURRENT_GAME.frames.length / 180));
+                const series = CURRENT_GAME.botNames.map((name, seat) => ({
+                    color: COLORS[seat % COLORS.length],
+                    points: CURRENT_GAME.frames
+                        .filter((_, k) => k % stepStride === 0 || k === CURRENT_GAME.frames.length - 1)
+                        .map((fr) => ({ x: fr.stepIndex, y: fr.values[seat] })),
+                }));
+                drawLineChart(document.getElementById('replayChart'), series, f.stepIndex, '⚡');
 
-  document.getElementById('playersGrid').innerHTML = CURRENT_GAME.botNames.map((name, s) => `
+                document.getElementById('playersGrid').innerHTML = CURRENT_GAME.botNames
+                    .map(
+                        (name, s) => `
     <div class="pcard ${f.actor === s ? 'active-seat' : ''}">
-      <div style="font-weight:700"><span class="dot" style="background:${COLORS[s%COLORS.length]}"></span>${name}</div>
+      <div style="font-weight:700"><span class="dot" style="background:${
+          COLORS[s % COLORS.length]
+      }"></span>${name}</div>
       <div style="font-size:12px;margin-top:4px">
-        Money: <strong>$${f.money[s]}</strong> · Cities: <strong>${f.cities[s]}</strong> · Value: <strong>${f.values[s].toFixed(0)}⚡</strong>
+        Money: <strong>$${f.money[s]}</strong> · Cities: <strong>${f.cities[s]}</strong> · Value: <strong>${f.values[
+                            s
+                        ].toFixed(0)}⚡</strong>
       </div>
       <div style="font-size:12px;margin-top:4px">
-        Plants: ${f.plants[s].length ? f.plants[s].map(p => `<span class="pill">#${p}</span>`).join('') : '<span class="muted">none</span>'}
+        Plants: ${
+            f.plants[s].length
+                ? f.plants[s].map((p) => `<span class="pill">#${p}</span>`).join('')
+                : '<span class="muted">none</span>'
+        }
       </div>
       <div class="muted" style="font-size:11px;margin-top:4px">
         Fuel: C=${f.fuel[s][0]} O=${f.fuel[s][1]} G=${f.fuel[s][2]} U=${f.fuel[s][3]}
       </div>
     </div>
-  `).join('');
-}
+  `
+                    )
+                    .join('');
+            }
 
-function loadGameIntoReplay(game, decisions) {
-  CURRENT_GAME = game;
-  document.getElementById('replayTitle').textContent =
-    `${game.map} (${game.numPlayers}p, ${game.variant}${game.fastBid ? ', fastBid' : ''}) — Final Powered: [${game.scores.join(', ')}]`;
-  document.getElementById('stepSlider').max = Math.max(0, game.frames.length - 1);
-  document.getElementById('replayLegend').innerHTML = game.botNames.map((n, i) =>
-    `<span><span class="dot" style="background:${COLORS[i%COLORS.length]}"></span>${n} (Final: ${game.scores[i]}⚡, $${game.finalMoney[i]})</span>`
-  ).join('');
-  const dList = document.getElementById('decisionsList');
-  if (decisions && decisions.length) {
-    dList.innerHTML = decisions.map(d => `
+            function loadGameIntoReplay(game, decisions) {
+                CURRENT_GAME = game;
+                document.getElementById('replayTitle').textContent = `${game.map} (${game.numPlayers}p, ${
+                    game.variant
+                }${game.fastBid ? ', fastBid' : ''}) — Final Powered: [${game.scores.join(', ')}]`;
+                document.getElementById('stepSlider').max = Math.max(0, game.frames.length - 1);
+                document.getElementById('replayLegend').innerHTML = game.botNames
+                    .map(
+                        (n, i) =>
+                            `<span><span class="dot" style="background:${
+                                COLORS[i % COLORS.length]
+                            }"></span>${n} (Final: ${game.scores[i]}⚡, $${game.finalMoney[i]})</span>`
+                    )
+                    .join('');
+                const dList = document.getElementById('decisionsList');
+                if (decisions && decisions.length) {
+                    dList.innerHTML = decisions
+                        .map(
+                            (d) => `
       <div class="dec-item" data-frame="${d.frameIndex}">
-        <div><strong>R${d.round} ${d.phase}</strong> · <span style="color:${COLORS[d.seat%COLORS.length]}">${game.botNames[d.seat]}</span> · <span style="color:var(--rose)">−${d.loss}⚡</span></div>
+        <div><strong>R${d.round} ${d.phase}</strong> · <span style="color:${COLORS[d.seat % COLORS.length]}">${
+                                game.botNames[d.seat]
+                            }</span> · <span style="color:var(--rose)">−${d.loss}⚡</span></div>
         <div class="muted">Played: ${d.played} · Best: ${d.best}</div>
       </div>
-    `).join('');
-    dList.querySelectorAll('.dec-item').forEach(el => {
-      el.addEventListener('click', () => showFrame(Number(el.dataset.frame)));
-    });
-  } else {
-    dList.innerHTML = '<div class="muted">Step through the timeline above to inspect any move.</div>';
-  }
-  showFrame(game.frames.length - 1);
-}
+    `
+                        )
+                        .join('');
+                    dList.querySelectorAll('.dec-item').forEach((el) => {
+                        el.addEventListener('click', () => showFrame(Number(el.dataset.frame)));
+                    });
+                } else {
+                    dList.innerHTML = '<div class="muted">Step through the timeline above to inspect any move.</div>';
+                }
+                showFrame(game.frames.length - 1);
+            }
 
-const SLIDER_SPECS = [
-  ['cityEarly', 'City value (early)', 5, 50, 0.5],
-  ['cityLate', 'City value (late)', 10, 80, 1],
-  ['plantCapEarly', 'Plant capacity (early)', 2, 20, 0.5],
-  ['plantCapLate', 'Plant capacity (late)', 4, 30, 0.5],
-  ['powerableNowEarly', 'Powerable now (early)', 0, 25, 0.5],
-  ['powerableNowLate', 'Powerable now (late)', 5, 60, 1],
-  ['unusedCapacityUrgency', 'Build-to-capacity bonus', 0, 15, 0.5],
-  ['fuelCostPenalty', 'Fuel cost penalty', 0, 5, 0.1],
-  ['fuelHeldMult', 'Held fuel multiplier', 0.2, 2.0, 0.05],
-  ['turnOrderBonus', 'Turn order bonus', 0, 10, 0.5],
-  ['cashLate', 'Cash weight (late)', 0.1, 1.5, 0.05],
-  ['leaderWeight', 'Leader focus (0..1)', 0, 1, 0.05],
-];
+            const SLIDER_SPECS = [
+              ['cityEarly', 'City value (early)', 2, 50, 0.5],
+              ['cityLate', 'City value (late)', 10, 80, 1],
+              ['plantCapEarly', 'Plant capacity (early)', 1, 20, 0.5],
+              ['plantCapLate', 'Plant capacity (late)', 1, 30, 0.5],
+              ['powerableNowEarly', 'Powerable now (early)', 0, 25, 0.5],
+              ['powerableNowLate', 'Powerable now (late)', 5, 60, 1],
+              ['auctionBidRatio', 'Auction bid ratio', 0.35, 1.15, 0.02],
+              ['expansionBonus', 'Expansion unlocks bonus', 0, 8, 0.2],
+              ['blockBonus', 'Opponent block bonus', 0, 10, 0.2],
+              ['nuclearUnlockBonus', 'Nuclear unlock bonus', 0, 10, 0.2],
+              ['specialCityBonus', 'Special city bonus', 0, 10, 0.2],
+              ['turnOrderBonus', 'Turn order bonus', 0, 10, 0.2],
+              ['fuelCostPenalty', 'Fuel cost penalty', 0, 5, 0.1],
+              ['fuelHeldMult', 'Held fuel multiplier', 0.2, 2.0, 0.05],
+              ['leaderWeight', 'Leader focus (0..1)', 0, 1, 0.05],
+            ];
 
-function renderWeightSliders() {
-  const wrap = document.getElementById('weightSliders');
-  wrap.innerHTML = SLIDER_SPECS.map(([key, label, min, max, step]) => `
+            function renderWeightSliders() {
+                const wrap = document.getElementById('weightSliders');
+                wrap.innerHTML = SLIDER_SPECS.map(
+                    ([key, label, min, max, step]) => `
     <div class="slider-row">
       <span>${label}</span>
       <input type="range" data-key="${key}" min="${min}" max="${max}" step="${step}" value="${WEIGHTS[key]}" />
       <span id="wval-${key}" style="text-align:right">${WEIGHTS[key]}</span>
     </div>
-  `).join('');
-  wrap.querySelectorAll('input[type="range"]').forEach(inp => {
-    inp.addEventListener('input', () => {
-      const k = inp.dataset.key;
-      WEIGHTS[k] = Number(inp.value);
-      document.getElementById('wval-' + k).textContent = WEIGHTS[k];
-      document.getElementById('weightsJson').textContent = JSON.stringify(WEIGHTS, null, 2);
-    });
-  });
-  document.getElementById('weightsJson').textContent = JSON.stringify(WEIGHTS, null, 2);
-}
+  `
+                ).join('');
+                wrap.querySelectorAll('input[type="range"]').forEach((inp) => {
+                    inp.addEventListener('input', () => {
+                        const k = inp.dataset.key;
+                        WEIGHTS[k] = Number(inp.value);
+                        document.getElementById('wval-' + k).textContent = WEIGHTS[k];
+                        document.getElementById('weightsJson').textContent = JSON.stringify(WEIGHTS, null, 2);
+                    });
+                });
+                document.getElementById('weightsJson').textContent = JSON.stringify(WEIGHTS, null, 2);
+            }
 
-async function init() {
-  META = await (await fetch('/api/meta')).json();
-  WEIGHTS = { ...META.defaultWeights };
-  document.getElementById('engineBadge').textContent =
-    `Rust Engine · powergrid ${META.engineVersion} · ${META.maps.length} Maps · ${META.corpusGames.length} BGS Games`;
+            async function init() {
+                META = await (await fetch('/api/meta')).json();
+                WEIGHTS = { ...META.defaultWeights };
+                document.getElementById(
+                    'engineBadge'
+                ).textContent = `Rust Engine · powergrid ${META.engineVersion} · ${META.maps.length} Maps · ${META.corpusGames.length} BGS Games`;
 
-  const arenaMap = document.getElementById('arenaMap');
-  const recMap = document.getElementById('recMap');
-  for (const m of META.maps) {
-    arenaMap.add(new Option(m, m));
-    recMap.add(new Option(m, m));
-  }
-  recMap.value = 'Germany';
+                const arenaMap = document.getElementById('arenaMap');
+                const recMap = document.getElementById('recMap');
+                for (const m of META.maps) {
+                    arenaMap.add(new Option(m, m));
+                    recMap.add(new Option(m, m));
+                }
+                recMap.value = 'Germany';
 
-  const bgsSel = document.getElementById('bgsGameSelect');
-  for (const g of META.corpusGames) {
-    bgsSel.add(new Option(`${g.map} (${g.players}p, ${g.variant}, ${g.fastBid?'fast':'norm'}, R${g.round}) — ${g.slug}`, g.id));
-  }
+                const bgsSel = document.getElementById('bgsGameSelect');
+                for (const g of META.corpusGames) {
+                    bgsSel.add(
+                        new Option(
+                            `${g.map} (${g.players}p, ${g.variant}, ${g.fastBid ? 'fast' : 'norm'}, R${g.round}) — ${
+                                g.slug
+                            }`,
+                            g.id
+                        )
+                    );
+                }
 
-  renderBotSelectors();
-  renderWeightSliders();
+                renderBotSelectors();
+                renderWeightSliders();
 
-  document.getElementById('arenaPlayers').addEventListener('change', renderBotSelectors);
-  document.getElementById('runArenaBtn').addEventListener('click', runArena);
+                document.getElementById('arenaPlayers').addEventListener('change', renderBotSelectors);
+                document.getElementById('runArenaBtn').addEventListener('click', runArena);
 
-  document.getElementById('loadBgsBtn').addEventListener('click', async () => {
-    const id = bgsSel.value;
-    if (!id) return;
-    const res = await fetch('/api/bgs/' + id);
-    const data = await res.json();
-    if (data.error) { alert(data.error); return; }
-    loadGameIntoReplay(data.game, data.decisions);
-  });
+                document.getElementById('loadBgsBtn').addEventListener('click', async () => {
+                    const id = bgsSel.value;
+                    if (!id) return;
+                    const res = await fetch('/api/bgs/' + id);
+                    const data = await res.json();
+                    if (data.error) {
+                        alert(data.error);
+                        return;
+                    }
+                    loadGameIntoReplay(data.game, data.decisions);
+                });
 
-  document.getElementById('recordGameBtn').addEventListener('click', async () => {
-    const bots = document.getElementById('recLineup').value.split(',');
-    const body = {
-      map: recMap.value, numPlayers: bots.length,
-      variant: document.getElementById('recVariant').value,
-      fastBid: false, deck: 'standard',
-      seed: document.getElementById('recSeed').value || 'inspect-1',
-      bots, customWeights: WEIGHTS,
-    };
-    const data = await (await fetch('/api/record', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) })).json();
-    loadGameIntoReplay(data, []);
-  });
+                document.getElementById('recordGameBtn').addEventListener('click', async () => {
+                    const bots = document.getElementById('recLineup').value.split(',');
+                    const body = {
+                        map: recMap.value,
+                        numPlayers: bots.length,
+                        variant: document.getElementById('recVariant').value,
+                        fastBid: false,
+                        deck: 'standard',
+                        seed: document.getElementById('recSeed').value || 'inspect-1',
+                        bots,
+                        customWeights: WEIGHTS,
+                    };
+                    const data = await (
+                        await fetch('/api/record', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(body),
+                        })
+                    ).json();
+                    loadGameIntoReplay(data, []);
+                });
 
-  document.getElementById('stepSlider').addEventListener('input', e => showFrame(Number(e.target.value)));
-  document.getElementById('prevStepBtn').addEventListener('click', () => { if (CURRENT_GAME) showFrame(Math.max(0, Number(document.getElementById('stepSlider').value) - 1)); });
-  document.getElementById('nextStepBtn').addEventListener('click', () => { if (CURRENT_GAME) showFrame(Math.min(CURRENT_GAME.frames.length - 1, Number(document.getElementById('stepSlider').value) + 1)); });
-  document.getElementById('endStepBtn').addEventListener('click', () => { if (CURRENT_GAME) showFrame(CURRENT_GAME.frames.length - 1); });
+                document
+                    .getElementById('stepSlider')
+                    .addEventListener('input', (e) => showFrame(Number(e.target.value)));
+                document.getElementById('prevStepBtn').addEventListener('click', () => {
+                    if (CURRENT_GAME) showFrame(Math.max(0, Number(document.getElementById('stepSlider').value) - 1));
+                });
+                document.getElementById('nextStepBtn').addEventListener('click', () => {
+                    if (CURRENT_GAME)
+                        showFrame(
+                            Math.min(
+                                CURRENT_GAME.frames.length - 1,
+                                Number(document.getElementById('stepSlider').value) + 1
+                            )
+                        );
+                });
+                document.getElementById('endStepBtn').addEventListener('click', () => {
+                    if (CURRENT_GAME) showFrame(CURRENT_GAME.frames.length - 1);
+                });
 
-  document.getElementById('resetWeightsBtn').addEventListener('click', () => {
-    WEIGHTS = { ...META.defaultWeights };
-    renderWeightSliders();
-  });
+                document.getElementById('resetWeightsBtn').addEventListener('click', () => {
+                    WEIGHTS = { ...META.defaultWeights };
+                    renderWeightSliders();
+                });
 
-  document.getElementById('testWeightsBtn').addEventListener('click', async () => {
-    const st = document.getElementById('weightStatus');
-    st.textContent = 'Running 112 seat-rotated games across all 28 maps...';
-    const body = {
-      map: 'all28', numPlayers: 4, variant: 'recharged', fastBid: false, deck: 'standard',
-      numSeeds: 28, seatRotated: true, bots: ['custom', 'value', 'value', 'value'], customWeights: WEIGHTS
-    };
-    const data = await (await fetch('/api/arena', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) })).json();
-    renderArenaTable(document.querySelector('#weightTable tbody'), data.bots);
-    st.textContent = `Custom win rate: ${(data.bots[0].winRate*100).toFixed(1)}% in ${data.elapsedSecs.toFixed(2)}s (${data.gamesPerSec.toFixed(0)} games/sec).`;
-  });
+                document.getElementById('testWeightsBtn').addEventListener('click', async () => {
+                    const st = document.getElementById('weightStatus');
+                    st.textContent = 'Running 112 seat-rotated games across all 28 maps...';
+                    const body = {
+                        map: 'all28',
+                        numPlayers: 4,
+                        variant: 'recharged',
+                        fastBid: false,
+                        deck: 'standard',
+                        numSeeds: 28,
+                        seatRotated: true,
+                        bots: ['custom', 'value', 'value', 'value'],
+                        customWeights: WEIGHTS,
+                    };
+                    const data = await (
+                        await fetch('/api/arena', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(body),
+                        })
+                    ).json();
+                    renderArenaTable(document.querySelector('#weightTable tbody'), data.bots);
+                    st.textContent = `Custom win rate: ${(data.bots[0].winRate * 100).toFixed(
+                        1
+                    )}% in ${data.elapsedSecs.toFixed(2)}s (${data.gamesPerSec.toFixed(0)} games/sec).`;
+                });
 
-  // Auto-run an initial crisp tournament on load!
-  runArena();
-}
-init();
-</script>
-</body>
+                // Auto-run an initial crisp tournament on load!
+                runArena();
+            }
+            init();
+        </script>
+    </body>
 </html>

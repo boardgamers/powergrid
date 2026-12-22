@@ -17,3 +17,5 @@ ai/strong/__pycache__/
 serving-bundle/
 rust-engine/target/
 rust-engine/corpus/
+rust-engine/runs/
+rust-engine/train/.venv/

@@ -6,12 +6,13 @@
 //!   - `GET  /api/bgs/<id>`  — replay a real BGS human finished game with value timeline & top candidates
 
 use pg_engine::arena::{
-    ArenaConfig, RecordedFrame, RecordedGame, format_move_label, make_bot, record_single_game,
-    run_arena,
+    ArenaConfig, RecordedFrame, RecordedGame, format_move_label, make_bot_with_nn,
+    record_single_game, run_arena,
 };
 use pg_engine::available_moves::available_moves;
 use pg_engine::bot::{ValueTableBot, ValueWeights, eval_player};
 use pg_engine::json_bridge::{parse_move_json, parse_options_from_saved_state};
+use pg_engine::nn::{NeuralEvaluator, PGValueNet};
 use pg_engine::setup::setup;
 use pg_engine::static_data::static_data;
 use pg_engine::step::{apply_move, scores};
@@ -22,6 +23,18 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
+use std::sync::{Arc, OnceLock};
+
+static NN_WEIGHTS_PATH: OnceLock<Option<String>> = OnceLock::new();
+static NN_EVAL: OnceLock<Option<Arc<NeuralEvaluator>>> = OnceLock::new();
+
+fn active_nn_path() -> Option<String> {
+    NN_WEIGHTS_PATH.get().cloned().flatten()
+}
+
+fn active_nn_eval() -> Option<Arc<NeuralEvaluator>> {
+    NN_EVAL.get().cloned().flatten()
+}
 
 const INDEX_HTML: &str = include_str!("../../workbench/index.html");
 
@@ -97,14 +110,23 @@ fn replay_bgs_game_for_workbench(id: &str) -> Result<BgsReviewResponse, String> 
         })
         .collect();
 
+    let nn = active_nn_eval();
     let snapshot = |g: &pg_engine::state::GameState,
                     step_index: usize,
                     actor: Option<u8>,
                     move_label: String|
      -> RecordedFrame {
-        let values: Vec<f64> = (0..g.num_players())
-            .map(|i| (eval_player(g, i, &weights) * 10.0).round() / 10.0)
-            .collect();
+        // When a PGVN neural model is loaded, display calibrated win probability (0..100%)!
+        let values: Vec<f64> = if let Some(ref ev) = nn {
+            let preds = ev.net.predict_all_seats(g);
+            (0..g.num_players())
+                .map(|i| ((preds[i].win_prob as f64) * 1000.0).round() / 10.0)
+                .collect()
+        } else {
+            (0..g.num_players())
+                .map(|i| (eval_player(g, i, &weights) * 10.0).round() / 10.0)
+                .collect()
+        };
         RecordedFrame {
             step_index,
             round: g.round,
@@ -288,10 +310,25 @@ fn handle_client(mut stream: TcpStream) {
                 Value::Array(vec![])
             };
 
+            let mut bots_list = vec![
+                "random",
+                "engine",
+                "value",
+                "lookahead",
+                "strong",
+                "expert",
+                "custom",
+                "custom_strong",
+            ];
+            if active_nn_eval().is_some() {
+                bots_list.insert(5, "nn_strong");
+                bots_list.insert(6, "nn_expert");
+            }
             let payload = serde_json::json!({
                 "engineVersion": sd.engine_version,
                 "maps": maps,
-                "bots": ["random", "engine", "value", "lookahead", "strong", "expert", "custom", "custom_strong"],
+                "bots": bots_list,
+                "nnLoaded": active_nn_eval().is_some(),
                 "defaultWeights": ValueWeights::default(),
                 "corpusGames": corpus_games,
             });
@@ -301,6 +338,9 @@ fn handle_client(mut stream: TcpStream) {
         ("POST", "/api/arena") => match serde_json::from_slice::<ArenaConfig>(&body_bytes) {
             Ok(mut cfg) => {
                 cfg.num_seeds = cfg.num_seeds.clamp(1, 200);
+                if cfg.nn_weights_path.is_none() {
+                    cfg.nn_weights_path = active_nn_path();
+                }
                 let report = run_arena(&cfg);
                 let json = serde_json::to_vec(&report).unwrap();
                 send_response(&mut stream, "200 OK", "application/json", &json);
@@ -316,10 +356,11 @@ fn handle_client(mut stream: TcpStream) {
                 let map_id = MapId::from_name(&req.map).unwrap_or(MapId::Germany);
                 let variant = Variant::from_str(&req.variant);
                 let deck = DeckMode::from_str(&req.deck).unwrap_or(DeckMode::Standard);
+                let nn_ev = active_nn_eval();
                 let bots: Vec<_> = req
                     .bots
                     .iter()
-                    .map(|s| make_bot(s, req.custom_weights))
+                    .map(|s| make_bot_with_nn(s, req.custom_weights, nn_ev.clone()))
                     .collect();
                 let weights = req.custom_weights.unwrap_or_default();
                 let rec = record_single_game(
@@ -368,6 +409,33 @@ fn main() {
         .and_then(|i| args.get(i + 1))
         .and_then(|s| s.parse().ok())
         .unwrap_or(8787);
+    let nn_arg = args
+        .iter()
+        .position(|a| a == "--nn")
+        .and_then(|i| args.get(i + 1))
+        .cloned()
+        .or_else(|| {
+            let def = "rust-engine/runs/value_gen0.pgvn";
+            if Path::new(def).exists() {
+                Some(def.to_string())
+            } else {
+                None
+            }
+        });
+    let loaded_nn = nn_arg.as_ref().and_then(|p| {
+        match PGValueNet::load_file(p) {
+            Ok(net) => {
+                println!("Loaded NeuralEvaluator from {p}");
+                Some(Arc::new(NeuralEvaluator::new(net)))
+            }
+            Err(e) => {
+                eprintln!("Warning: could not load NN {p}: {e}");
+                None
+            }
+        }
+    });
+    let _ = NN_WEIGHTS_PATH.set(if loaded_nn.is_some() { nn_arg } else { None });
+    let _ = NN_EVAL.set(loaded_nn);
 
     let addr = format!("127.0.0.1:{port}");
     let listener = TcpListener::bind(&addr).expect("bind workbench port");

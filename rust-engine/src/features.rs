@@ -22,6 +22,7 @@ use crate::types::{MAX_CITIES, MAX_PLAYERS, MapId, MarketSide, Plant, Variant};
 /// Global tempo & structural rule scalars (identical shape on all 28 maps).
 #[derive(Debug, Clone, Copy)]
 pub struct GlobalFeatures {
+    pub phase: u8,
     pub step: u8,
     pub round: u16,
     pub num_players: u8,
@@ -473,6 +474,7 @@ pub fn extract_state_features(g: &GameState) -> StateFeatures {
         .unwrap_or(0.0);
 
     let global = GlobalFeatures {
+        phase: g.phase as u8,
         step: g.step,
         round: g.round,
         num_players: n as u8,
@@ -856,7 +858,7 @@ pub fn extract_build_candidate_features(
 
 /// Fixed-length flat `f32` encoding of a state from `perspective_pid`'s viewpoint
 /// (ready for Step 4 neural network input across ALL 28 maps & 2..6 players!).
-pub const FLAT_STATE_DIM: usize = 64;
+pub const FLAT_STATE_DIM: usize = 72;
 
 pub fn encode_flat_state(f: &StateFeatures, perspective_pid: usize) -> [f32; FLAT_STATE_DIM] {
     let mut v = [0.0f32; FLAT_STATE_DIM];
@@ -952,5 +954,14 @@ pub fn encode_flat_state(f: &StateFeatures, perspective_pid: usize) -> [f32; FLA
     for r in 0..4 {
         v[60 + r] = (me.fuel_left[r] as f32) / 8.0;
     }
+    // [64..72] Phase one-hot + endgame distance & capacity headroom
+    v[64] = if g.phase == 3 { 1.0 } else { 0.0 }; // Auction
+    v[65] = if g.phase == 4 { 1.0 } else { 0.0 }; // Resources
+    v[66] = if g.phase == 5 { 1.0 } else { 0.0 }; // Building
+    v[67] = if g.phase == 6 { 1.0 } else { 0.0 }; // Bureaucracy
+    v[68] = ((target - (me.cities_count as f32)).max(0.0)) / target;
+    v[69] = ((target - best_cities).max(0.0)) / target;
+    v[70] = ((me.total_plant_capacity as f32) - (me.cities_count as f32)).clamp(-10.0, 10.0) / 10.0;
+    v[71] = (me.fuel_capacity.iter().map(|&x| x as f32).sum::<f32>()) / 20.0;
     v
 }

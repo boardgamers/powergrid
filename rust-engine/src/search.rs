@@ -7,11 +7,11 @@
 //! 6. Exact Bureaucracy subset solver
 
 use crate::available_moves::available_moves;
-use crate::bot::{eval_player, eval_position, xorshift64, Bot, ValueTableBot, ValueWeights};
+use crate::bot::{Bot, ValueTableBot, ValueWeights, eval_player, eval_position, xorshift64};
 use crate::features::extract_build_candidate_features;
 use crate::state::GameState;
 use crate::step::apply_move;
-use crate::types::{MapId, Move, Phase, Plant, Variant, MAX_PLAYERS};
+use crate::types::{MAX_PLAYERS, MapId, Move, Phase, Plant, Variant};
 use std::sync::Arc;
 
 /// Clean evaluation interface decoupled from search.
@@ -98,7 +98,10 @@ pub fn determinize(g: &GameState, perspective_pid: u8, rng: &mut u64) -> GameSta
             }
 
             // If Recharged and `next_card_weak`, pick a random plug card in the deck to sit on top.
-            if world.variant == Variant::Recharged && world.next_card_weak && !world.power_plants_deck.is_empty() {
+            if world.variant == Variant::Recharged
+                && world.next_card_weak
+                && !world.power_plants_deck.is_empty()
+            {
                 let deck_mode = world.deck_mode;
                 let plug_indices: Vec<usize> = world
                     .power_plants_deck
@@ -128,9 +131,7 @@ pub fn determinize(g: &GameState, perspective_pid: u8, rng: &mut u64) -> GameSta
     }
 
     // 2. Scrub any unrevealed opponent `fastBid` bids so search NEVER peeks at secret bids!
-    if world.phase == Phase::Auction
-        && world.options.fast_bid
-        && world.chosen_power_plant.is_some()
+    if world.phase == Phase::Auction && world.options.fast_bid && world.chosen_power_plant.is_some()
     {
         for i in 0..world.num_players() {
             if i as u8 == perspective_pid {
@@ -247,7 +248,8 @@ fn generate_building_plans(
                                 if cf.unlocks_nuclear {
                                     sc += w.nuclear_unlock_bonus;
                                 }
-                                if cf.is_wien || cf.is_alpine || (cf.is_versailles && sim.step == 1) {
+                                if cf.is_wien || cf.is_alpine || (cf.is_versailles && sim.step == 1)
+                                {
                                     sc += w.special_city_bonus;
                                 }
                                 if cf.triggers_endgame {
@@ -449,6 +451,23 @@ impl SearchBot {
         }
     }
 
+    pub fn with_evaluator(
+        label: impl Into<String>,
+        evaluator: Arc<dyn Evaluator>,
+        determinizations: usize,
+        rounds_ahead: u16,
+        max_candidates: usize,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            evaluator,
+            rollout_bot: ValueTableBot::default(),
+            determinizations: determinizations.max(1),
+            rounds_ahead: rounds_ahead.max(1),
+            max_candidates: max_candidates.max(2),
+        }
+    }
+
     fn rollout_to_horizon(
         &self,
         mut sim: GameState,
@@ -575,7 +594,8 @@ impl SearchBot {
         // Phase-specific turn-plan generation!
         match g.phase {
             Phase::Building => {
-                let plans = generate_building_plans(g, player_id, &self.rollout_bot, self.max_candidates);
+                let plans =
+                    generate_building_plans(g, player_id, &self.rollout_bot, self.max_candidates);
                 let mut best_by_first: Vec<(Move, f64)> = Vec::new();
                 for plan in &plans {
                     let mut sum = 0.0;
@@ -586,7 +606,10 @@ impl SearchBot {
                         sum += self.rollout_to_horizon(sim, player_id, target_round, rng);
                     }
                     let avg = sum / (worlds.len() as f64);
-                    if let Some(existing) = best_by_first.iter_mut().find(|(m, _)| m == &plan.first_move) {
+                    if let Some(existing) = best_by_first
+                        .iter_mut()
+                        .find(|(m, _)| m == &plan.first_move)
+                    {
                         if avg > existing.1 {
                             existing.1 = avg;
                         }
@@ -594,11 +617,13 @@ impl SearchBot {
                         best_by_first.push((plan.first_move.clone(), avg));
                     }
                 }
-                best_by_first.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+                best_by_first
+                    .sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
                 return best_by_first;
             }
             Phase::Resources => {
-                let plans = generate_resource_plans(g, player_id, &self.rollout_bot, self.max_candidates);
+                let plans =
+                    generate_resource_plans(g, player_id, &self.rollout_bot, self.max_candidates);
                 let mut best_by_first: Vec<(Move, f64)> = Vec::new();
                 for plan in &plans {
                     let mut sum = 0.0;
@@ -608,7 +633,10 @@ impl SearchBot {
                         sum += self.rollout_to_horizon(sim, player_id, target_round, rng);
                     }
                     let avg = sum / (worlds.len() as f64);
-                    if let Some(existing) = best_by_first.iter_mut().find(|(m, _)| m == &plan.first_move) {
+                    if let Some(existing) = best_by_first
+                        .iter_mut()
+                        .find(|(m, _)| m == &plan.first_move)
+                    {
                         if avg > existing.1 {
                             existing.1 = avg;
                         }
@@ -616,7 +644,8 @@ impl SearchBot {
                         best_by_first.push((plan.first_move.clone(), avg));
                     }
                 }
-                best_by_first.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+                best_by_first
+                    .sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
                 return best_by_first;
             }
             _ => {

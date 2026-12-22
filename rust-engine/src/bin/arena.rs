@@ -3,7 +3,20 @@ use pg_engine::arena::{ArenaConfig, run_arena};
 fn main() {
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
     let fast_bid = raw_args.iter().any(|a| a == "--fastbid");
-    let args: Vec<String> = raw_args.into_iter().filter(|a| a != "--fastbid").collect();
+    let mut nn_weights_path: Option<String> = None;
+    let mut args: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < raw_args.len() {
+        if raw_args[i] == "--fastbid" {
+            i += 1;
+        } else if raw_args[i] == "--nn" && i + 1 < raw_args.len() {
+            nn_weights_path = Some(raw_args[i + 1].clone());
+            i += 2;
+        } else {
+            args.push(raw_args[i].clone());
+            i += 1;
+        }
+    }
     let map = args.first().cloned().unwrap_or_else(|| "all28".to_string());
     let num_seeds: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(56);
     let bots: Vec<String> = if args.len() > 2 {
@@ -27,6 +40,7 @@ fn main() {
         seat_rotated: true,
         bots,
         custom_weights: None,
+        nn_weights_path,
     };
 
     let report = run_arena(&cfg);

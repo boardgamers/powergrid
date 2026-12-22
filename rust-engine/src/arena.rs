@@ -5,6 +5,7 @@ use crate::available_moves::available_moves;
 use crate::bot::{
     Bot, EngineHeuristicBot, LookaheadBot, RandomBot, ValueTableBot, ValueWeights, eval_player,
 };
+use crate::nn::{NeuralEvaluator, PGValueNet};
 use crate::search::SearchBot;
 use crate::setup::setup;
 use crate::static_data::static_data;
@@ -30,6 +31,8 @@ pub struct ArenaConfig {
     /// Bot spec per seat slot (length == `num_players`): `"random"`, `"engine"`, `"value"`, `"lookahead"`, `"custom"`.
     pub bots: Vec<String>,
     pub custom_weights: Option<ValueWeights>,
+    #[serde(default)]
+    pub nn_weights_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -88,6 +91,28 @@ pub struct RoundPoint {
     pub round: usize,
     pub mean_cities: f64,
     pub mean_money: f64,
+}
+
+pub fn make_bot_with_nn(
+    spec: &str,
+    custom_weights: Option<ValueWeights>,
+    nn_eval: Option<Arc<NeuralEvaluator>>,
+) -> Arc<dyn Bot> {
+    match spec {
+        "nn_strong" => {
+            if let Some(ev) = nn_eval {
+                return Arc::new(SearchBot::with_evaluator("nn_strong(d=1,r=1)", ev, 1, 1, 8));
+            }
+            return Arc::new(SearchBot::strong());
+        }
+        "nn_expert" => {
+            if let Some(ev) = nn_eval {
+                return Arc::new(SearchBot::with_evaluator("nn_expert(d=3,r=2)", ev, 3, 2, 10));
+            }
+            return Arc::new(SearchBot::expert());
+        }
+        _ => make_bot(spec, custom_weights),
+    }
 }
 
 pub fn make_bot(spec: &str, custom_weights: Option<ValueWeights>) -> Arc<dyn Bot> {
@@ -334,10 +359,15 @@ pub fn run_arena(cfg: &ArenaConfig) -> ArenaReport {
     let variant = Variant::from_str(&cfg.variant);
     let deck = DeckMode::from_str(&cfg.deck).unwrap_or(DeckMode::Standard);
 
+    let nn_eval: Option<Arc<NeuralEvaluator>> = cfg.nn_weights_path.as_ref().and_then(|p| {
+        PGValueNet::load_file(p)
+            .ok()
+            .map(|net| Arc::new(NeuralEvaluator::new(net)))
+    });
     let bot_impls: Vec<Arc<dyn Bot>> = cfg
         .bots
         .iter()
-        .map(|s| make_bot(s, cfg.custom_weights))
+        .map(|s| make_bot_with_nn(s, cfg.custom_weights, nn_eval.clone()))
         .collect();
 
     // Build job list: (seed_idx, rotation)

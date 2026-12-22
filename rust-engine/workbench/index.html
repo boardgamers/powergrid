@@ -446,12 +446,14 @@
                             </div>
                         </div>
                         <label>4p Lineup</label>
-                                <select id="recLineup">
-          <option value="expert,strong,value,engine">Expert vs Strong vs ValueTable vs Engine</option>
-          <option value="strong,value,engine,random">Strong vs ValueTable vs Engine vs Random</option>
-          <option value="strong,lookahead,lookahead,lookahead">Strong (fair+plans) vs 3× Lookahead</option>
-          <option value="value,engine,engine,engine">ValueTable vs 3× EngineHeuristic</option>
-        </select>
+                        <select id="recLineup">
+                            <option value="expert,strong,value,engine">Expert vs Strong vs ValueTable vs Engine</option>
+                            <option value="strong,value,engine,random">Strong vs ValueTable vs Engine vs Random</option>
+                            <option value="strong,lookahead,lookahead,lookahead">
+                                Strong (fair+plans) vs 3× Lookahead
+                            </option>
+                            <option value="value,engine,engine,engine">ValueTable vs 3× EngineHeuristic</option>
+                        </select>
                         <button class="secondary" style="width: 100%; margin-top: 8px" id="recordGameBtn">
                             Simulate &amp; Inspect Bot Game
                         </button>
@@ -564,7 +566,9 @@
 
             function renderBotSelectors() {
                 const n = Number(document.getElementById('arenaPlayers').value);
-                const defaults = ['strong', 'value', 'engine', 'random', 'engine', 'value'];
+                const defaults = META.nnLoaded
+    ? ['nn_strong', 'strong', 'value', 'engine', 'strong', 'value']
+    : ['strong', 'value', 'engine', 'random', 'engine', 'value'];
                 const container = document.getElementById('arenaBots');
                 container.innerHTML = '';
                 for (let i = 0; i < n; i++) {
@@ -841,9 +845,9 @@
             async function init() {
                 META = await (await fetch('/api/meta')).json();
                 WEIGHTS = { ...META.defaultWeights };
-                document.getElementById(
-                    'engineBadge'
-                ).textContent = `Rust Engine · powergrid ${META.engineVersion} · ${META.maps.length} Maps · ${META.corpusGames.length} BGS Games`;
+                  document.getElementById('engineBadge').textContent =
+    `Rust Engine · powergrid ${META.engineVersion} · ${META.maps.length} Maps · ${META.corpusGames.length} BGS Games` +
+    (META.nnLoaded ? ' · PGVN Neural Loaded' : '');
 
                 const arenaMap = document.getElementById('arenaMap');
                 const recMap = document.getElementById('recMap');

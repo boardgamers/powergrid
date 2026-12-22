@@ -6,6 +6,7 @@ pub mod deck;
 pub mod features;
 pub mod json_bridge;
 pub mod market;
+pub mod nn;
 pub mod rng;
 pub mod search;
 pub mod setup;

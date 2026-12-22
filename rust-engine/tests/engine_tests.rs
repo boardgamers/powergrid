@@ -114,6 +114,7 @@ fn seat_rotated_arena_is_symmetric_and_lookahead_beats_value_table() {
         seat_rotated: true,
         bots: vec!["value".into(); 4],
         custom_weights: None,
+        nn_weights_path: None,
     });
     assert_eq!(sym.ended_games, 16);
     for b in &sym.bots {
@@ -136,6 +137,7 @@ fn seat_rotated_arena_is_symmetric_and_lookahead_beats_value_table() {
             "engine".into(),
         ],
         custom_weights: None,
+        nn_weights_path: None,
     });
     assert_eq!(match_res.ended_games, 16);
     assert!(match_res.bots[0].win_rate > 0.65);
@@ -199,7 +201,10 @@ fn determinize_preserves_public_invariants_and_hides_secret_fastbids() {
     // From p1's perspective, determinize must scrub p0's secret bid AND preserve deck size + Step 3 at bottom!
     let mut rng = 42u64;
     let world = determinize(&g, 1, &mut rng);
-    assert!(world.fast_bid_moves[0].is_none(), "must not peek at p0 secret fastBid");
+    assert!(
+        world.fast_bid_moves[0].is_none(),
+        "must not peek at p0 secret fastBid"
+    );
     assert!(world.current_players.contains(&0));
     assert_eq!(world.power_plants_deck.len(), g.power_plants_deck.len());
     assert!(world.power_plants_deck.last().unwrap().is_step3());
@@ -208,7 +213,7 @@ fn determinize_preserves_public_invariants_and_hides_secret_fastbids() {
 
 #[test]
 fn expert_search_beats_strong_and_value_on_germany_fastbid() {
-    use pg_engine::arena::{run_arena, ArenaConfig};
+    use pg_engine::arena::{ArenaConfig, run_arena};
     let res = run_arena(&ArenaConfig {
         map: "Germany".into(),
         num_players: 4,
@@ -224,7 +229,37 @@ fn expert_search_beats_strong_and_value_on_germany_fastbid() {
             "engine".into(),
         ],
         custom_weights: None,
+        nn_weights_path: None,
     });
     assert_eq!(res.ended_games, 8);
     assert!(res.bots[0].mean_rank < res.bots[3].mean_rank);
+}
+
+#[test]
+fn pgvn_binary_roundtrip_and_neural_evaluator_finite() {
+    use pg_engine::features::FLAT_STATE_DIM;
+    use pg_engine::nn::{NeuralEvaluator, PGValueNet};
+    use pg_engine::search::Evaluator;
+    let hidden = 8usize;
+    let mid = 4usize;
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(b"PGVN");
+    for v in [1u32, FLAT_STATE_DIM as u32, hidden as u32, mid as u32] {
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+    let floats_needed = FLAT_STATE_DIM * 2
+        + (FLAT_STATE_DIM * hidden + hidden)
+        + (hidden * hidden + hidden) * 2
+        + (hidden * mid + mid)
+        + (mid * 3 + 3);
+    for _ in 0..floats_needed {
+        bytes.extend_from_slice(&0.01f32.to_le_bytes());
+    }
+    let net = PGValueNet::from_bytes(&bytes).expect("valid synthetic PGVN");
+    let ev = NeuralEvaluator::new(net);
+    let g = setup(4, GameOptions::default(), "nn-unit");
+    let preds = ev.net.predict_all_seats(&g);
+    let wp_sum: f32 = (0..4).map(|i| preds[i].win_prob).sum();
+    assert!((wp_sum - 1.0).abs() < 1e-4);
+    assert!(ev.eval_relative(&g, 0).is_finite());
 }

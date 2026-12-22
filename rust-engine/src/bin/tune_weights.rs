@@ -31,6 +31,7 @@ fn eval_candidate(
             "engine".into(),
         ],
         custom_weights: Some(cand),
+        nn_weights_path: None,
     });
     // 2. fastBid=false vs 2x default value + 1x engine
     let r_norm = run_arena(&ArenaConfig {
@@ -53,6 +54,7 @@ fn eval_candidate(
             "engine".into(),
         ],
         custom_weights: Some(cand),
+        nn_weights_path: None,
     });
 
     let b_fast = &r_fast.bots[0];
@@ -180,6 +182,7 @@ fn main() {
                 "value".into(),
             ],
             custom_weights: Some(best_w),
+            nn_weights_path: None,
         });
         let r_vs_eng = run_arena(&ArenaConfig {
             map: "all28".into(),
@@ -196,6 +199,7 @@ fn main() {
                 "engine".into(),
             ],
             custom_weights: Some(best_w),
+            nn_weights_path: None,
         });
         println!(
             "Validation [fastBid={fast_bid}, all28, 224g]: Tuned vs 3x DefaultValue = {:.1}% (stall {:.1}%) | Tuned vs 3x Engine = {:.1}% (stall {:.1}%)",

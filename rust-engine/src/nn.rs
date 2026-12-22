@@ -8,10 +8,10 @@
 //!   - `fc_mid`:     Linear(H -> M) + SiLU
 //!   - `head`:       Linear(M -> 3): [win_logit, projected_powered, rank_logit]
 
-use crate::features::{encode_flat_state, extract_state_features, FLAT_STATE_DIM};
+use crate::features::{FLAT_STATE_DIM, encode_flat_state, extract_state_features};
 use crate::search::Evaluator;
 use crate::state::GameState;
-use crate::types::{Phase, MAX_PLAYERS};
+use crate::types::{MAX_PLAYERS, Phase};
 use std::fs;
 use std::path::Path;
 
@@ -101,7 +101,10 @@ impl PGValueNet {
         let read_f32s = |c: &mut usize, count: usize| -> Result<Vec<f32>, String> {
             let need = count * 4;
             if *c + need > bytes.len() {
-                return Err(format!("truncated PGVN payload: need {need} bytes at {}", *c));
+                return Err(format!(
+                    "truncated PGVN payload: need {need} bytes at {}",
+                    *c
+                ));
             }
             let mut out = Vec::with_capacity(count);
             for chunk in bytes[*c..*c + need].chunks_exact(4) {

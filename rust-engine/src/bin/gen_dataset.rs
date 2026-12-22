@@ -325,13 +325,14 @@ fn main() {
                             snapshots.push((per_seat, num_players));
                         }
 
-                                                let p = g.current_players[0];
+                        let p = g.current_players[0];
                         let legal_now = available_moves(&g, p);
                         if legal_now.is_empty() {
                             break; // Rare degenerate shuffled-deck Round-1 nuclear-ban deal
                         }
                         // Small 4% epsilon exploration on non-critical moves for richer state coverage
-                        let mv = if (xorshift64(&mut rng) % 25) == 0 && g.phase != Phase::Bureaucracy
+                        let mv = if (xorshift64(&mut rng) % 25) == 0
+                            && g.phase != Phase::Bureaucracy
                         {
                             let legal = available_moves(&g, p);
                             let non_high: Vec<Move> = legal

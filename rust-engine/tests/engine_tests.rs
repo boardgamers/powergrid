@@ -245,7 +245,13 @@ fn pgvn_binary_roundtrip_and_neural_evaluator_finite() {
     let mut bytes = Vec::new();
     bytes.extend_from_slice(b"PGVN");
     let res_blocks = 2usize;
-    for v in [2u32, FLAT_STATE_DIM as u32, hidden as u32, mid as u32, res_blocks as u32] {
+    for v in [
+        2u32,
+        FLAT_STATE_DIM as u32,
+        hidden as u32,
+        mid as u32,
+        res_blocks as u32,
+    ] {
         bytes.extend_from_slice(&v.to_le_bytes());
     }
     let floats_needed = FLAT_STATE_DIM * 2

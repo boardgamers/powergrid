@@ -498,7 +498,8 @@ pub fn extract_state_features(g: &GameState) -> StateFeatures {
         manhattan_depletion: g.manhattan_depletion,
         manhattan_recycle_len: g.manhattan_recycle_pile.len().min(255) as u8,
         manhattan_open_market: g.map_id == MapId::Manhattan
-            && (g.manhattan_open_pending || (g.manhattan_depletion >= 2 && g.future_market.is_empty())),
+            && (g.manhattan_open_pending
+                || (g.manhattan_depletion >= 2 && g.future_market.is_empty())),
         actual_market_min_bid: g
             .actual_market
             .first()

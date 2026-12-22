@@ -57,7 +57,9 @@ fn main() {
             let mv = match parse_move_json(&g, mv_json) {
                 Ok(m) => m,
                 Err(e) => {
-                    err = Some(format!("log[{log_idx}] ({map_name}): parse_move_json failed: {e}"));
+                    err = Some(format!(
+                        "log[{log_idx}] ({map_name}): parse_move_json failed: {e}"
+                    ));
                     break;
                 }
             };
@@ -73,7 +75,12 @@ fn main() {
             if !is_legal {
                 err = Some(format!(
                     "log[{log_idx}] ({map_name}): move {:?} by p{player_id} NOT in Rust available_moves (phase={:?}, round={}, step={}, money={}, legal_len={})",
-                    mv, g.phase, g.round, g.step, g.players[player_id as usize].money, legal.len()
+                    mv,
+                    g.phase,
+                    g.round,
+                    g.step,
+                    g.players[player_id as usize].money,
+                    legal.len()
                 ));
                 break;
             }

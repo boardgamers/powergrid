@@ -99,3 +99,39 @@ fn choose_regions_and_choose_colors_flow() {
     assert_eq!(g.phase, Phase::Auction);
     assert_eq!(g.board.num_cities, 28); // 4 regions × 7 cities on Germany
 }
+
+#[test]
+fn seat_rotated_arena_is_symmetric_and_lookahead_beats_value_table() {
+    use pg_engine::arena::{run_arena, ArenaConfig};
+    // Symmetry check: 4 identical ValueTableBots must score exactly 25% each under seat rotation.
+    let sym = run_arena(&ArenaConfig {
+        map: "Germany".into(),
+        num_players: 4,
+        variant: "recharged".into(),
+        fast_bid: false,
+        deck: "standard".into(),
+        num_seeds: 4,
+        seat_rotated: true,
+        bots: vec!["value".into(); 4],
+        custom_weights: None,
+    });
+    assert_eq!(sym.ended_games, 16);
+    for b in &sym.bots {
+        assert!((b.win_rate - 0.25).abs() < 1e-6);
+    }
+
+    // Strength check: LookaheadBot beats 3x EngineHeuristicBot cleanly.
+    let match_res = run_arena(&ArenaConfig {
+        map: "Germany".into(),
+        num_players: 4,
+        variant: "recharged".into(),
+        fast_bid: false,
+        deck: "standard".into(),
+        num_seeds: 4,
+        seat_rotated: true,
+        bots: vec!["lookahead".into(), "engine".into(), "engine".into(), "engine".into()],
+        custom_weights: None,
+    });
+    assert_eq!(match_res.ended_games, 16);
+    assert!(match_res.bots[0].win_rate > 0.65);
+}

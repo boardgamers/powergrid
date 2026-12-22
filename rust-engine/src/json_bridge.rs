@@ -2,7 +2,7 @@
 //! Used for replaying real BGS games, differential parity testing against JS,
 //! and (later) BGS bot / AI Review HTTP serving.
 
-use crate::setup::{compute_region_graph, PLAYER_COLORS};
+use crate::setup::{PLAYER_COLORS, compute_region_graph};
 use crate::state::GameState;
 use crate::static_data::static_data;
 use crate::types::{DeckMode, GameOptions, MapId, MarketSide, Move, Resource, Variant};
@@ -49,7 +49,9 @@ pub fn parse_options_from_saved_state(data: &Value) -> GameOptions {
         power_plant_deck,
         random_deck,
         recharged_starting_resources: if has_opt("rechargedStartingResources") {
-            opts["rechargedStartingResources"].as_bool().unwrap_or(false)
+            opts["rechargedStartingResources"]
+                .as_bool()
+                .unwrap_or(false)
         } else {
             false
         },
@@ -316,7 +318,10 @@ pub fn move_to_json(g: &GameState, mv: &Move) -> Value {
                 resources.push(Value::String("uranium".into()));
             }
             let mut obj = serde_json::Map::new();
-            obj.insert("powerPlant".into(), serde_json::json!((*plant_x10 as f64) / 10.0));
+            obj.insert(
+                "powerPlant".into(),
+                serde_json::json!((*plant_x10 as f64) / 10.0),
+            );
             obj.insert("resourcesSpent".into(), Value::Array(resources));
             obj.insert("citiesPowered".into(), Value::from(*cities_powered));
             if *aged_spent > 0 {

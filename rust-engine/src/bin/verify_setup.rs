@@ -21,7 +21,11 @@ fn main() {
         for &variant in &variants {
             for &deck in &decks {
                 for num_players in 2..=6 {
-                    let seed = format!("parity:{map_name}:{}:{}:{num_players}", variant.as_str(), deck.as_str());
+                    let seed = format!(
+                        "parity:{map_name}:{}:{}:{num_players}",
+                        variant.as_str(),
+                        deck.as_str()
+                    );
                     let opts = GameOptions {
                         map: Some(map_id),
                         variant,
@@ -29,7 +33,8 @@ fn main() {
                         ..Default::default()
                     };
                     let g = setup(num_players, opts, &seed);
-                    let cities: Vec<&str> = g.board.cities.iter().map(|c| c.name.as_str()).collect();
+                    let cities: Vec<&str> =
+                        g.board.cities.iter().map(|c| c.name.as_str()).collect();
                     let blocked: Vec<&str> = g
                         .board
                         .cities

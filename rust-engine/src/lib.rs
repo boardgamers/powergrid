@@ -1,5 +1,7 @@
+pub mod arena;
 pub mod available_moves;
 pub mod board;
+pub mod bot;
 pub mod deck;
 pub mod json_bridge;
 pub mod market;

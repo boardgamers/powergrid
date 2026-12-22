@@ -98,7 +98,10 @@ fn main() {
             while g.phase != Phase::GameEnd && step_count < 3000 {
                 let player = g.current_players[0];
                 let legal = available_moves(&g, player);
-                assert!(!legal.is_empty(), "empty legal moves on {seed} step {step_count}");
+                assert!(
+                    !legal.is_empty(),
+                    "empty legal moves on {seed} step {step_count}"
+                );
 
                 let legal_json = canonical_move_list(&g, player);
 
@@ -118,9 +121,14 @@ fn main() {
                             .filter(|&i| match legal[i] {
                                 pg_engine::types::Move::Bid(b) => {
                                     // Pick among lowest 5 bids
-                                    if let Some(pg_engine::types::Move::Bid(min_b)) = legal.iter().find(|m| matches!(m, pg_engine::types::Move::Bid(_))) {
+                                    if let Some(pg_engine::types::Move::Bid(min_b)) = legal
+                                        .iter()
+                                        .find(|m| matches!(m, pg_engine::types::Move::Bid(_)))
+                                    {
                                         b <= min_b + 4
-                                    } else { true }
+                                    } else {
+                                        true
+                                    }
                                 }
                                 _ => true,
                             })

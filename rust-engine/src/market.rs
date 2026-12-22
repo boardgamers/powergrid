@@ -9,9 +9,17 @@ use crate::static_data::PlantType;
 use crate::types::{MapId, Phase, Plant, Variant};
 
 pub fn remove_power_plant(g: &mut GameState, plant_x10: u16) {
-    if let Some(pos) = g.actual_market.iter().position(|p| p.number_x10 == plant_x10) {
+    if let Some(pos) = g
+        .actual_market
+        .iter()
+        .position(|p| p.number_x10 == plant_x10)
+    {
         g.actual_market.remove(pos);
-    } else if let Some(pos) = g.future_market.iter().position(|p| p.number_x10 == plant_x10) {
+    } else if let Some(pos) = g
+        .future_market
+        .iter()
+        .position(|p| p.number_x10 == plant_x10)
+    {
         g.future_market.remove(pos);
     }
 }
@@ -38,7 +46,10 @@ pub fn notice_strike(g: &mut GameState, plant: Plant) {
 pub fn step2_before_step3(g: &GameState) -> bool {
     g.options.step2_before_step3
         && g.step == 1
-        && !matches!(g.map_id, MapId::MiddleEast | MapId::China | MapId::Manhattan)
+        && !matches!(
+            g.map_id,
+            MapId::MiddleEast | MapId::China | MapId::Manhattan
+        )
 }
 
 pub fn start_step(g: &mut GameState, step: u8) {
@@ -66,7 +77,10 @@ pub fn begin_step2(g: &mut GameState) {
         } else if !g.deck_mode.is_shuffled() {
             let held_nums = spain_step2_plants(g.deck_mode);
             if !held_nums.is_empty()
-                && !g.power_plants_deck.iter().any(|p| p.number_x10 == held_nums[0])
+                && !g
+                    .power_plants_deck
+                    .iter()
+                    .any(|p| p.number_x10 == held_nums[0])
             {
                 let cat = plant_catalogue(MapId::SpainPortugal, g.deck_mode);
                 let mut prepend: Vec<Plant> = held_nums
@@ -218,7 +232,8 @@ pub fn apply_manhattan_market_lifecycle(g: &mut GameState) {
     };
 
     let refill_market_to = |g: &mut GameState, size: usize| {
-        while g.actual_market.len() + g.future_market.len() < size && !g.power_plants_deck.is_empty()
+        while g.actual_market.len() + g.future_market.len() < size
+            && !g.power_plants_deck.is_empty()
         {
             let drawn = g.power_plants_deck.remove(0);
             g.known_power_plant_deck.push(drawn);
@@ -336,7 +351,12 @@ pub fn add_power_plant(g: &mut GameState) {
     }
 
     if g.variant == Variant::Original && g.map_id != MapId::China {
-        let max_cities = g.players.iter().map(|p| p.cities_count as u16).max().unwrap_or(0);
+        let max_cities = g
+            .players
+            .iter()
+            .map(|p| p.cities_count as u16)
+            .max()
+            .unwrap_or(0);
         while pp.printed_number() <= max_cities {
             if !g.power_plants_deck.is_empty() {
                 pp = g.power_plants_deck.remove(0);

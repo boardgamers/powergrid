@@ -5,10 +5,10 @@
 use crate::board::Board;
 use crate::deck::{plant_catalogue, setup_deck_for_map};
 use crate::market::{next_card_is_plug, remove_plants_for_middle_east_step1};
-use crate::rng::{js_shuffle, SeedRandom};
+use crate::rng::{SeedRandom, js_shuffle};
 use crate::state::{ColorDraftState, GameState, PlayerState, RegionDraftState};
-use crate::static_data::{static_data, RawCity, RawConnection, RawMap};
-use crate::types::{DeckMode, GameOptions, MapId, Phase, Plant, Variant, MAX_CITIES, MAX_PLAYERS};
+use crate::static_data::{RawCity, RawConnection, RawMap, static_data};
+use crate::types::{DeckMode, GameOptions, MAX_CITIES, MAX_PLAYERS, MapId, Phase, Plant, Variant};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -139,7 +139,9 @@ pub fn filter_map_to_regions(
     let mut cities: Vec<RawCity> = Vec::new();
     for c in &raw.cities {
         if play_regions.contains(&c.region)
-            && c.min_players.map(|m| num_players >= m as usize).unwrap_or(true)
+            && c.min_players
+                .map(|m| num_players >= m as usize)
+                .unwrap_or(true)
         {
             kept_names.insert(c.name.as_str());
             cities.push(c.clone());
@@ -148,7 +150,9 @@ pub fn filter_map_to_regions(
     // Retain regionless cities (e.g. Chile's Salta) connected to at least one retained city.
     for c in &raw.cities {
         if c.region.is_empty()
-            && c.min_players.map(|m| num_players >= m as usize).unwrap_or(true)
+            && c.min_players
+                .map(|m| num_players >= m as usize)
+                .unwrap_or(true)
         {
             let connected = raw.connections.iter().any(|con| {
                 (con.nodes[0] == c.name && kept_names.contains(con.nodes[1].as_str()))
@@ -225,7 +229,11 @@ pub fn apply_regional_power_plants(
             if shuffled {
                 let printed = pp.printed_number();
                 let mut replaced = false;
-                for list in [&mut *actual_market, &mut *future_market, &mut *power_plants_deck] {
+                for list in [
+                    &mut *actual_market,
+                    &mut *future_market,
+                    &mut *power_plants_deck,
+                ] {
                     let mut i = 0;
                     while i < list.len() {
                         if list[i].printed_number() == printed {
@@ -243,12 +251,17 @@ pub fn apply_regional_power_plants(
                 }
                 if !replaced {
                     let idx = 1
-                        + (regional_rng.next_f64() * (power_plants_deck.len().saturating_sub(1)) as f64)
+                        + (regional_rng.next_f64()
+                            * (power_plants_deck.len().saturating_sub(1)) as f64)
                             .floor() as usize;
                     power_plants_deck.insert(idx.min(power_plants_deck.len()), pp);
                 }
             } else {
-                for list in [&mut *actual_market, &mut *future_market, &mut *power_plants_deck] {
+                for list in [
+                    &mut *actual_market,
+                    &mut *future_market,
+                    &mut *power_plants_deck,
+                ] {
                     for slot in list.iter_mut() {
                         if slot.number_x10 == pp.number_x10 {
                             *slot = pp;
@@ -257,7 +270,8 @@ pub fn apply_regional_power_plants(
                 }
                 if !catalogue.iter().any(|c| c.number_x10 == pp.number_x10) {
                     let idx = 1
-                        + (regional_rng.next_f64() * (power_plants_deck.len().saturating_sub(1)) as f64)
+                        + (regional_rng.next_f64()
+                            * (power_plants_deck.len().saturating_sub(1)) as f64)
                             .floor() as usize;
                     power_plants_deck.insert(idx.min(power_plants_deck.len()), pp);
                 }
@@ -266,8 +280,7 @@ pub fn apply_regional_power_plants(
     }
 
     if shuffled {
-        while actual_market.len() + future_market.len() < market_size
-            && power_plants_deck.len() > 1
+        while actual_market.len() + future_market.len() < market_size && power_plants_deck.len() > 1
         {
             future_market.push(power_plants_deck.remove(0));
         }
@@ -385,50 +398,50 @@ pub fn setup(num_players: usize, options: GameOptions, seed: &str) -> GameState 
     let regions_needed = REGIONS_IN_PLAY[p].min(graph.regions.len());
     let mut pending_region_draft: Option<RegionDraftState> = None;
 
-    let (active_cities, active_connections, active_step3_connections) =
-        if options.choose_regions && graph.regions.len() > regions_needed {
-            pending_region_draft = Some(RegionDraftState {
-                regions_needed: regions_needed as u8,
-                picked: raw_map.fixed_regions.clone(),
-            });
-            (
-                raw_map.cities.clone(),
-                raw_map.connections.clone(),
-                raw_map.step3_connections.clone(),
-            )
-        } else {
-            let mut play_regions_order: Vec<String> = raw_map.fixed_regions.clone();
-            let mut play_regions_set: HashSet<String> =
-                play_regions_order.iter().cloned().collect();
-            while play_regions_set.len() != regions_needed {
-                let idx = (rng.next_f64() * graph.regions.len() as f64).floor() as usize;
-                let region = &graph.regions[idx];
-                if region_pickable(map_id, &graph, &play_regions_order, region) {
-                    play_regions_order.push(region.clone());
-                    play_regions_set.insert(region.clone());
-                    if map_id == MapId::Italy
-                        && play_regions_set.contains("red")
-                        && play_regions_set.contains("green")
-                        && play_regions_set.contains("blue")
-                    {
-                        play_regions_order.clear();
-                        play_regions_set.clear();
-                    }
+    let (active_cities, active_connections, active_step3_connections) = if options.choose_regions
+        && graph.regions.len() > regions_needed
+    {
+        pending_region_draft = Some(RegionDraftState {
+            regions_needed: regions_needed as u8,
+            picked: raw_map.fixed_regions.clone(),
+        });
+        (
+            raw_map.cities.clone(),
+            raw_map.connections.clone(),
+            raw_map.step3_connections.clone(),
+        )
+    } else {
+        let mut play_regions_order: Vec<String> = raw_map.fixed_regions.clone();
+        let mut play_regions_set: HashSet<String> = play_regions_order.iter().cloned().collect();
+        while play_regions_set.len() != regions_needed {
+            let idx = (rng.next_f64() * graph.regions.len() as f64).floor() as usize;
+            let region = &graph.regions[idx];
+            if region_pickable(map_id, &graph, &play_regions_order, region) {
+                play_regions_order.push(region.clone());
+                play_regions_set.insert(region.clone());
+                if map_id == MapId::Italy
+                    && play_regions_set.contains("red")
+                    && play_regions_set.contains("green")
+                    && play_regions_set.contains("blue")
+                {
+                    play_regions_order.clear();
+                    play_regions_set.clear();
                 }
             }
-            let filtered = filter_map_to_regions(raw_map, &play_regions_set, num_players);
-            apply_regional_power_plants(
-                raw_map,
-                map_id,
-                &play_regions_order,
-                &mut deck_res.actual_market,
-                &mut deck_res.future_market,
-                &mut deck_res.power_plants_deck,
-                seed,
-                deck_mode,
-            );
-            filtered
-        };
+        }
+        let filtered = filter_map_to_regions(raw_map, &play_regions_set, num_players);
+        apply_regional_power_plants(
+            raw_map,
+            map_id,
+            &play_regions_order,
+            &mut deck_res.actual_market,
+            &mut deck_res.future_market,
+            &mut deck_res.power_plants_deck,
+            seed,
+            deck_mode,
+        );
+        filtered
+    };
 
     let board = Arc::new(Board::compile(
         map_id,
@@ -439,25 +452,20 @@ pub fn setup(num_players: usize, options: GameOptions, seed: &str) -> GameState 
     ));
 
     // 5. Initial resource markets & supplies.
-    let start_res: [u8; 4] = if variant == Variant::Recharged && options.recharged_starting_resources
-    {
-        raw_map
-            .starting_resources_recharged
-            .as_ref()
-            .map(|v| [v[0], v[1], v[2], v[3]])
-            .unwrap_or([24, 18, 9, 2])
-    } else {
-        raw_map
-            .starting_resources_original
-            .as_ref()
-            .map(|v| [v[0], v[1], v[2], v[3]])
-            .unwrap_or([
-                24,
-                18,
-                if variant == Variant::Original { 6 } else { 9 },
-                2,
-            ])
-    };
+    let start_res: [u8; 4] =
+        if variant == Variant::Recharged && options.recharged_starting_resources {
+            raw_map
+                .starting_resources_recharged
+                .as_ref()
+                .map(|v| [v[0], v[1], v[2], v[3]])
+                .unwrap_or([24, 18, 9, 2])
+        } else {
+            raw_map
+                .starting_resources_original
+                .as_ref()
+                .map(|v| [v[0], v[1], v[2], v[3]])
+                .unwrap_or([24, 18, if variant == Variant::Original { 6 } else { 9 }, 2])
+        };
     let start_supply: [u8; 4] = raw_map
         .starting_supply
         .as_ref()
@@ -488,14 +496,15 @@ pub fn setup(num_players: usize, options: GameOptions, seed: &str) -> GameState 
         MapId::SouthAfrica => CITIES_TO_END_SA[p],
         MapId::Bremen => CITIES_TO_END_BREMEN[p],
         MapId::Manhattan => CITIES_TO_END_MANHATTAN[p],
-        MapId::UkIreland if num_players == 2 => {
-            CITIES_TO_END[p].min(board.num_cities as u8)
-        }
+        MapId::UkIreland if num_players == 2 => CITIES_TO_END[p].min(board.num_cities as u8),
         _ => CITIES_TO_END[p],
     };
 
     let plant_discount_active = variant == Variant::Recharged
-        && !matches!(map_id, MapId::China | MapId::Russia | MapId::BadenWuerttemberg);
+        && !matches!(
+            map_id,
+            MapId::China | MapId::Russia | MapId::BadenWuerttemberg
+        );
 
     let known_power_plant_deck = {
         let mut v = deck_res.actual_market.clone();

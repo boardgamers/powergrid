@@ -1,9 +1,9 @@
 //! Exact port of `engine/src/available-moves.ts` covering all 28 maps and all 11 moves.
 
 use crate::board::{CityGrid, CityIsland};
-use crate::setup::{compute_region_graph, region_pickable, PLAYER_COLORS};
+use crate::setup::{PLAYER_COLORS, compute_region_graph, region_pickable};
 use crate::state::{GameState, PlayerState};
-use crate::static_data::{static_data, PlantType};
+use crate::static_data::{PlantType, static_data};
 use crate::types::{MapId, MarketSide, Move, Phase, Plant, Resource};
 
 #[inline]
@@ -97,7 +97,8 @@ pub fn alpine_bonus_left(g: &GameState, player: &PlayerState) -> u8 {
         .power_plants
         .iter()
         .filter(|pp| {
-            pp.plant_type == PlantType::Wind && !player.power_plants_not_used.contains(&pp.number_x10)
+            pp.plant_type == PlantType::Wind
+                && !player.power_plants_not_used.contains(&pp.number_x10)
         })
         .count() as u8;
     owned.saturating_sub(fired)
@@ -185,7 +186,12 @@ pub fn coal_oil_over_capacity(player: &PlayerState) -> Vec<Resource> {
 }
 
 pub fn fuel_over_capacity(player: &PlayerState) -> Vec<Resource> {
-    if can_store_fuel(player, player.coal_left, player.oil_left, player.garbage_left) {
+    if can_store_fuel(
+        player,
+        player.coal_left,
+        player.oil_left,
+        player.garbage_left,
+    ) {
         return Vec::new();
     }
     let mut over = Vec::new();
@@ -596,7 +602,11 @@ pub fn available_moves(g: &GameState, player_id: u8) -> Vec<Move> {
                 if player.money >= price as i32 && coal_room(oil_hyb_used) && price <= max_price {
                     moves.push(Move::BuyResource {
                         resource: Resource::Coal,
-                        side: if is_dual { Some(MarketSide::South) } else { None },
+                        side: if is_dual {
+                            Some(MarketSide::South)
+                        } else {
+                            None
+                        },
                         from_storage: false,
                     });
                 }
@@ -654,7 +664,11 @@ pub fn available_moves(g: &GameState, player_id: u8) -> Vec<Move> {
                 if player.money >= price as i32 && oil_room(coal_hyb_used) && price <= max_price {
                     moves.push(Move::BuyResource {
                         resource: Resource::Oil,
-                        side: if is_dual { Some(MarketSide::South) } else { None },
+                        side: if is_dual {
+                            Some(MarketSide::South)
+                        } else {
+                            None
+                        },
                         from_storage: false,
                     });
                 }
@@ -677,12 +691,17 @@ pub fn available_moves(g: &GameState, player_id: u8) -> Vec<Move> {
             // Garbage South
             let garbage_closed = g.map_id == MapId::MiddleEast && g.step == 1;
             if allow_south && g.garbage_market > 0 && !garbage_closed {
-                let raw_price = g.garbage_prices[g.garbage_prices.len() - g.garbage_market as usize];
+                let raw_price =
+                    g.garbage_prices[g.garbage_prices.len() - g.garbage_market as usize];
                 let price = garbage_price(g, player, raw_price);
                 if player.money >= price as i32 && garbage_room() && price <= max_price {
                     moves.push(Move::BuyResource {
                         resource: Resource::Garbage,
-                        side: if is_dual { Some(MarketSide::South) } else { None },
+                        side: if is_dual {
+                            Some(MarketSide::South)
+                        } else {
+                            None
+                        },
                         from_storage: false,
                     });
                 }
@@ -711,7 +730,11 @@ pub fn available_moves(g: &GameState, player_id: u8) -> Vec<Move> {
                 {
                     moves.push(Move::BuyResource {
                         resource: Resource::Uranium,
-                        side: if is_dual { Some(MarketSide::South) } else { None },
+                        side: if is_dual {
+                            Some(MarketSide::South)
+                        } else {
+                            None
+                        },
                         from_storage: false,
                     });
                 }
@@ -722,7 +745,8 @@ pub fn available_moves(g: &GameState, player_id: u8) -> Vec<Move> {
 
         Phase::Building => {
             for opt in build_options(g, player) {
-                if (opt.price as i32) <= player.money && (!g.options.stall_ends || opt.price < 9999) {
+                if (opt.price as i32) <= player.money && (!g.options.stall_ends || opt.price < 9999)
+                {
                     moves.push(Move::Build {
                         city_id: opt.city_id,
                         price: opt.price,
@@ -766,7 +790,8 @@ pub fn available_moves(g: &GameState, player_id: u8) -> Vec<Move> {
                     PlantType::Garbage => {
                         if has_cheese_cellar(g) {
                             let aged = player.aged_cheese_clamped();
-                            if let Some((a, f)) = cheese_mix(pp.cost, player.garbage_left - aged, aged)
+                            if let Some((a, f)) =
+                                cheese_mix(pp.cost, player.garbage_left - aged, aged)
                             {
                                 usable_count += 1;
                                 moves.push(Move::UsePowerPlant {

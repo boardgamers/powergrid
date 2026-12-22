@@ -19,7 +19,12 @@ fn xorshift(state: &mut u64) -> u64 {
     x.wrapping_mul(0x2545_F491_4F6C_DD1D)
 }
 
-fn play_fast_game(map_id: MapId, num_players: usize, seed_idx: u64, rng: &mut u64) -> (bool, usize) {
+fn play_fast_game(
+    map_id: MapId,
+    num_players: usize,
+    seed_idx: u64,
+    rng: &mut u64,
+) -> (bool, usize) {
     let seed = format!("bench:{seed_idx}");
     let opts = GameOptions {
         map: Some(map_id),

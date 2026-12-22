@@ -15,13 +15,13 @@ use crate::market::{
 };
 use crate::rng::js_shuffle;
 use crate::setup::{
-    apply_regional_power_plants, compute_region_graph, filter_map_to_regions, CITIES_TO_END,
-    PLAYER_COLORS,
+    CITIES_TO_END, PLAYER_COLORS, apply_regional_power_plants, compute_region_graph,
+    filter_map_to_regions,
 };
 use crate::state::{GameState, PlayerState, SealedAuctionMove};
-use crate::static_data::{static_data, PlantType};
+use crate::static_data::{PlantType, static_data};
 use crate::types::{
-    DeckMode, MapId, MarketSide, Move, Phase, Plant, Resource, Variant, MAX_PLAYERS,
+    DeckMode, MAX_PLAYERS, MapId, MarketSide, Move, Phase, Plant, Resource, Variant,
 };
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -33,8 +33,7 @@ pub fn power_income(g: &GameState, player: &PlayerState) -> i32 {
         .min(player.cities_powered as usize)
         .min(g.board.payment_table.len().saturating_sub(1));
     let mut payment = g.board.payment_table[idx] as i32;
-    if g.map_id == MapId::India
-        && (g.cities_built_in_current_round as usize) > g.num_players() * 2
+    if g.map_id == MapId::India && (g.cities_built_in_current_round as usize) > g.num_players() * 2
     {
         payment = (payment - 3 * (player.cities_count as i32)).max(0);
     }
@@ -653,7 +652,9 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                     .player_order
                     .iter()
                     .copied()
-                    .filter(|&id| !g.players[id as usize].skip_auction && !g.players[id as usize].is_dropped)
+                    .filter(|&id| {
+                        !g.players[id as usize].skip_auction && !g.players[id as usize].is_dropped
+                    })
                     .collect();
             }
         }
@@ -696,7 +697,9 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
         Move::ChooseColor(color_idx) => {
             g.players[pid].color = Some(color_idx);
             if let Some(ref mut draft) = g.color_draft {
-                draft.picked.push(PLAYER_COLORS[color_idx as usize].to_string());
+                draft
+                    .picked
+                    .push(PLAYER_COLORS[color_idx as usize].to_string());
             }
             advance_color_draft(g);
         }
@@ -1325,17 +1328,9 @@ fn end_bureaucracy_round(g: &mut GameState) {
 
         let to_push = if g.map_id == MapId::Quebec {
             let fe = g.options.fusion_ecological;
-            if let Some(pos) = g
-                .future_market
-                .iter()
-                .rposition(|pp| !pp.is_ecological(fe))
-            {
+            if let Some(pos) = g.future_market.iter().rposition(|pp| !pp.is_ecological(fe)) {
                 Some(g.future_market.remove(pos))
-            } else if let Some(pos) = g
-                .actual_market
-                .iter()
-                .rposition(|pp| !pp.is_ecological(fe))
-            {
+            } else if let Some(pos) = g.actual_market.iter().rposition(|pp| !pp.is_ecological(fe)) {
                 Some(g.actual_market.remove(pos))
             } else {
                 None

@@ -2,8 +2,8 @@
 //! 100% RNG-call-order parity with `engine/src/powerPlants.ts`, `deckChanges.ts`,
 //! `engine.ts::defaultSetupDeck`, and `engine/src/maps/*.ts::setupDeck`.
 
-use crate::rng::{js_shuffle, SeedRandom};
-use crate::static_data::{static_data, PlantType, RawPowerPlant};
+use crate::rng::{SeedRandom, js_shuffle};
+use crate::static_data::{PlantType, RawPowerPlant, static_data};
 use crate::types::{DeckMode, MapId, Plant, Variant};
 use std::collections::HashSet;
 
@@ -116,7 +116,11 @@ pub fn dealt_catalogue(
     if deck == DeckMode::Shuffled && sample {
         const STANDARD_PLUG_PLANTS: usize = 13;
         const STANDARD_SOCKET_PLANTS: usize = 29;
-        let non_step3: Vec<Plant> = catalogue.iter().copied().filter(|p| !p.is_step3()).collect();
+        let non_step3: Vec<Plant> = catalogue
+            .iter()
+            .copied()
+            .filter(|p| !p.is_step3())
+            .collect();
         let plug_pool: Vec<Plant> = non_step3
             .iter()
             .copied()
@@ -131,7 +135,8 @@ pub fn dealt_catalogue(
         let plug = &js_shuffle(&plug_pool, &seed1)[..STANDARD_PLUG_PLANTS];
         let seed2 = rng.next_seed_string();
         let socket = &js_shuffle(&socket_pool, &seed2)[..STANDARD_SOCKET_PLANTS];
-        let mut out: Vec<Plant> = Vec::with_capacity(STANDARD_PLUG_PLANTS + STANDARD_SOCKET_PLANTS + 1);
+        let mut out: Vec<Plant> =
+            Vec::with_capacity(STANDARD_PLUG_PLANTS + STANDARD_SOCKET_PLANTS + 1);
         out.extend_from_slice(plug);
         out.extend_from_slice(socket);
         out.sort_by_key(|p| p.number_x10);
@@ -195,7 +200,11 @@ pub fn removed_plants(
     match map_id {
         MapId::France => for_deck(
             &[13],
-            if variant == Variant::Original { &[11] } else { &[10] },
+            if variant == Variant::Original {
+                &[11]
+            } else {
+                &[10]
+            },
             &[11],
             deck,
         ),
@@ -581,7 +590,9 @@ fn setup_deck_brazil(
         let other_plugs: Vec<Plant> = dealt
             .iter()
             .copied()
-            .filter(|pp| !pp.is_step3() && pp.is_plug(deck) && !forced_nums.contains(&pp.number_x10))
+            .filter(|pp| {
+                !pp.is_step3() && pp.is_plug(deck) && !forced_nums.contains(&pp.number_x10)
+            })
             .collect();
         let s1 = rng.next_seed_string();
         let mut shuf_plugs = js_shuffle(&other_plugs, &s1);
@@ -593,7 +604,9 @@ fn setup_deck_brazil(
         let mut sockets: Vec<Plant> = dealt
             .iter()
             .copied()
-            .filter(|pp| pp.is_step3() || (!pp.is_plug(deck) && !garbage_nums.contains(&pp.number_x10)))
+            .filter(|pp| {
+                pp.is_step3() || (!pp.is_plug(deck) && !garbage_nums.contains(&pp.number_x10))
+            })
             .collect();
         let step3 = sockets.pop().expect("step3");
         let s2 = rng.next_seed_string();
@@ -683,8 +696,16 @@ fn setup_deck_bremen(
             held_power_plants: Vec::new(),
         }
     } else {
-        let plugs: Vec<Plant> = plants.iter().copied().filter(|pp| pp.is_plug(deck)).collect();
-        let sockets: Vec<Plant> = plants.iter().copied().filter(|pp| !pp.is_plug(deck)).collect();
+        let plugs: Vec<Plant> = plants
+            .iter()
+            .copied()
+            .filter(|pp| pp.is_plug(deck))
+            .collect();
+        let sockets: Vec<Plant> = plants
+            .iter()
+            .copied()
+            .filter(|pp| !pp.is_plug(deck))
+            .collect();
         let s1 = rng.next_seed_string();
         let mut shuf_plugs = js_shuffle(&plugs, &s1);
         let mut market: Vec<Plant> = shuf_plugs.drain(0..8.min(shuf_plugs.len())).collect();
@@ -784,8 +805,16 @@ fn setup_deck_chile(
             held_power_plants: Vec::new(),
         }
     } else {
-        let plugs: Vec<Plant> = plants.iter().copied().filter(|pp| pp.is_plug(deck)).collect();
-        let sockets: Vec<Plant> = plants.iter().copied().filter(|pp| !pp.is_plug(deck)).collect();
+        let plugs: Vec<Plant> = plants
+            .iter()
+            .copied()
+            .filter(|pp| pp.is_plug(deck))
+            .collect();
+        let sockets: Vec<Plant> = plants
+            .iter()
+            .copied()
+            .filter(|pp| !pp.is_plug(deck))
+            .collect();
         let s1 = rng.next_seed_string();
         let mut shuf_plugs = js_shuffle(&plugs, &s1);
         let mut market: Vec<Plant> = shuf_plugs.drain(0..8.min(shuf_plugs.len())).collect();
@@ -873,8 +902,16 @@ fn setup_deck_europe(
     let step3_pos = plants.iter().position(|p| p.is_step3()).expect("step3");
     let step3 = plants.remove(step3_pos);
 
-    let plugs: Vec<Plant> = plants.iter().copied().filter(|pp| pp.is_plug(deck)).collect();
-    let sockets: Vec<Plant> = plants.iter().copied().filter(|pp| !pp.is_plug(deck)).collect();
+    let plugs: Vec<Plant> = plants
+        .iter()
+        .copied()
+        .filter(|pp| pp.is_plug(deck))
+        .collect();
+    let sockets: Vec<Plant> = plants
+        .iter()
+        .copied()
+        .filter(|pp| !pp.is_plug(deck))
+        .collect();
 
     let s1 = rng.next_seed_string();
     let mut shuf_plugs = js_shuffle(&plugs, &s1);
@@ -1015,8 +1052,16 @@ fn setup_deck_manhattan(
         .collect();
     let _step3 = plants.pop(); // Boxed (Manhattan stays in Step 1 forever)
 
-    let plugs: Vec<Plant> = plants.iter().copied().filter(|pp| pp.is_plug(deck)).collect();
-    let sockets: Vec<Plant> = plants.iter().copied().filter(|pp| !pp.is_plug(deck)).collect();
+    let plugs: Vec<Plant> = plants
+        .iter()
+        .copied()
+        .filter(|pp| pp.is_plug(deck))
+        .collect();
+    let sockets: Vec<Plant> = plants
+        .iter()
+        .copied()
+        .filter(|pp| !pp.is_plug(deck))
+        .collect();
     let s1 = rng.next_seed_string();
     let mut shuf_plugs = js_shuffle(&plugs, &s1);
     let s2 = rng.next_seed_string();
@@ -1053,31 +1098,42 @@ fn setup_deck_quebec(
         let mut plants = dealt_catalogue(MapId::Quebec, deck, rng, sample);
         let step3 = plants.pop().expect("step3");
 
-        let (actual_market, future_market, top_card, mut plugs_rest, mut sockets_rest) =
-            if variant == Variant::Original {
-                let actual = plants[0..4].to_vec();
-                let future = plants[4..8].to_vec();
-                let mut rest = plants[8..].to_vec();
-                let top = rest
-                    .iter()
-                    .position(|p| p.number_x10 == 130)
-                    .or_else(|| rest.iter().position(|p| p.is_plug(deck)))
-                    .map(|i| rest.remove(i));
-                (actual, future, top, rest, Vec::new())
+        let (actual_market, future_market, top_card, mut plugs_rest, mut sockets_rest) = if variant
+            == Variant::Original
+        {
+            let actual = plants[0..4].to_vec();
+            let future = plants[4..8].to_vec();
+            let mut rest = plants[8..].to_vec();
+            let top = rest
+                .iter()
+                .position(|p| p.number_x10 == 130)
+                .or_else(|| rest.iter().position(|p| p.is_plug(deck)))
+                .map(|i| rest.remove(i));
+            (actual, future, top, rest, Vec::new())
+        } else {
+            let plugs: Vec<Plant> = plants.iter().copied().filter(|p| p.is_plug(deck)).collect();
+            let sockets: Vec<Plant> = plants
+                .iter()
+                .copied()
+                .filter(|p| !p.is_plug(deck))
+                .collect();
+            let s1 = rng.next_seed_string();
+            let mut shuf_plugs = js_shuffle(&plugs, &s1);
+            let mut market: Vec<Plant> = shuf_plugs.drain(0..8.min(shuf_plugs.len())).collect();
+            market.sort_by_key(|p| p.number_x10);
+            let top = if shuf_plugs.is_empty() {
+                None
             } else {
-                let plugs: Vec<Plant> = plants.iter().copied().filter(|p| p.is_plug(deck)).collect();
-                let sockets: Vec<Plant> = plants.iter().copied().filter(|p| !p.is_plug(deck)).collect();
-                let s1 = rng.next_seed_string();
-                let mut shuf_plugs = js_shuffle(&plugs, &s1);
-                let mut market: Vec<Plant> = shuf_plugs.drain(0..8.min(shuf_plugs.len())).collect();
-                market.sort_by_key(|p| p.number_x10);
-                let top = if shuf_plugs.is_empty() {
-                    None
-                } else {
-                    Some(shuf_plugs.remove(0))
-                };
-                (market[0..4].to_vec(), market[4..8].to_vec(), top, shuf_plugs, sockets)
+                Some(shuf_plugs.remove(0))
             };
+            (
+                market[0..4].to_vec(),
+                market[4..8].to_vec(),
+                top,
+                shuf_plugs,
+                sockets,
+            )
+        };
 
         let mut all_rest: Vec<Plant> = Vec::with_capacity(plugs_rest.len() + sockets_rest.len());
         all_rest.extend(&plugs_rest);
@@ -1416,7 +1472,11 @@ fn setup_deck_russia(
         }
     } else {
         let plugs: Vec<Plant> = plants.iter().copied().filter(|p| p.is_plug(deck)).collect();
-        let sockets: Vec<Plant> = plants.iter().copied().filter(|p| !p.is_plug(deck)).collect();
+        let sockets: Vec<Plant> = plants
+            .iter()
+            .copied()
+            .filter(|p| !p.is_plug(deck))
+            .collect();
         let s1 = rng.next_seed_string();
         let mut shuf_plugs = js_shuffle(&plugs, &s1);
         let s2 = rng.next_seed_string();
@@ -1430,8 +1490,7 @@ fn setup_deck_russia(
         shuf_sockets.drain(0..drop_sock.min(shuf_sockets.len()));
         let mut market: Vec<Plant> = shuf_plugs.drain(0..6.min(shuf_plugs.len())).collect();
         market.sort_by_key(|p| p.number_x10);
-        let mut power_plants_deck =
-            Vec::with_capacity(shuf_plugs.len() + shuf_sockets.len() + 1);
+        let mut power_plants_deck = Vec::with_capacity(shuf_plugs.len() + shuf_sockets.len() + 1);
         power_plants_deck.extend(shuf_plugs);
         power_plants_deck.extend(shuf_sockets);
         power_plants_deck.push(step3);

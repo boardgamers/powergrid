@@ -422,8 +422,9 @@ fn main() {
                 None
             }
         });
-    let loaded_nn = nn_arg.as_ref().and_then(|p| {
-        match PGValueNet::load_file(p) {
+    let loaded_nn = nn_arg
+        .as_ref()
+        .and_then(|p| match PGValueNet::load_file(p) {
             Ok(net) => {
                 println!("Loaded NeuralEvaluator from {p}");
                 Some(Arc::new(NeuralEvaluator::new(net)))
@@ -432,8 +433,7 @@ fn main() {
                 eprintln!("Warning: could not load NN {p}: {e}");
                 None
             }
-        }
-    });
+        });
     let _ = NN_WEIGHTS_PATH.set(if loaded_nn.is_some() { nn_arg } else { None });
     let _ = NN_EVAL.set(loaded_nn);
 

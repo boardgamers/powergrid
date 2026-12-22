@@ -567,8 +567,8 @@
             function renderBotSelectors() {
                 const n = Number(document.getElementById('arenaPlayers').value);
                 const defaults = META.nnLoaded
-    ? ['nn_strong', 'strong', 'value', 'engine', 'strong', 'value']
-    : ['strong', 'value', 'engine', 'random', 'engine', 'value'];
+                    ? ['nn_strong', 'strong', 'value', 'engine', 'strong', 'value']
+                    : ['strong', 'value', 'engine', 'random', 'engine', 'value'];
                 const container = document.getElementById('arenaBots');
                 container.innerHTML = '';
                 for (let i = 0; i < n; i++) {
@@ -845,9 +845,9 @@
             async function init() {
                 META = await (await fetch('/api/meta')).json();
                 WEIGHTS = { ...META.defaultWeights };
-                  document.getElementById('engineBadge').textContent =
-    `Rust Engine · powergrid ${META.engineVersion} · ${META.maps.length} Maps · ${META.corpusGames.length} BGS Games` +
-    (META.nnLoaded ? ' · PGVN Neural Loaded' : '');
+                document.getElementById('engineBadge').textContent =
+                    `Rust Engine · powergrid ${META.engineVersion} · ${META.maps.length} Maps · ${META.corpusGames.length} BGS Games` +
+                    (META.nnLoaded ? ' · PGVN Neural Loaded' : '');
 
                 const arenaMap = document.getElementById('arenaMap');
                 const recMap = document.getElementById('recMap');

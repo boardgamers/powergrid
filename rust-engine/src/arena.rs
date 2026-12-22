@@ -107,7 +107,13 @@ pub fn make_bot_with_nn(
         }
         "nn_expert" => {
             if let Some(ev) = nn_eval {
-                return Arc::new(SearchBot::with_evaluator("nn_expert(d=3,r=2)", ev, 3, 2, 10));
+                return Arc::new(SearchBot::with_evaluator(
+                    "nn_expert(d=3,r=2)",
+                    ev,
+                    3,
+                    2,
+                    10,
+                ));
             }
             return Arc::new(SearchBot::expert());
         }

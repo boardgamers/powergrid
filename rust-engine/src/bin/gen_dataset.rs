@@ -9,8 +9,8 @@
 //!   [76]     sample_weight (1.0 self-play, 3.0 BGS human corpus)
 
 use pg_engine::available_moves::available_moves;
-use pg_engine::bot::{xorshift64, Bot, EngineHeuristicBot, ValueTableBot};
-use pg_engine::features::{encode_flat_state, extract_state_features, FLAT_STATE_DIM};
+use pg_engine::bot::{Bot, EngineHeuristicBot, ValueTableBot, xorshift64};
+use pg_engine::features::{FLAT_STATE_DIM, encode_flat_state, extract_state_features};
 use pg_engine::json_bridge::{parse_move_json, parse_options_from_saved_state};
 use pg_engine::nn::{NeuralEvaluator, PGValueNet};
 use pg_engine::search::SearchBot;
@@ -144,8 +144,9 @@ fn collect_bgs_corpus_samples(start_game_id: u32) -> (Vec<f32>, usize, usize) {
             {
                 last_key = key;
                 let sf = extract_state_features(&g);
-                let per_seat: Vec<[f32; FLAT_STATE_DIM]> =
-                    (0..num_players).map(|s| encode_flat_state(&sf, s)).collect();
+                let per_seat: Vec<[f32; FLAT_STATE_DIM]> = (0..num_players)
+                    .map(|s| encode_flat_state(&sf, s))
+                    .collect();
                 snapshots.push((per_seat, num_players));
             }
 
@@ -181,8 +182,8 @@ fn main() {
     let seed_offset: u64 = get_arg("--seed-offset")
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
-    let out_path = get_arg("--out")
-        .unwrap_or_else(|| "rust-engine/runs/gen0_dataset.pgdata".to_string());
+    let out_path =
+        get_arg("--out").unwrap_or_else(|| "rust-engine/runs/gen0_dataset.pgdata".to_string());
 
     if let Some(parent) = Path::new(&out_path).parent() {
         fs::create_dir_all(parent).unwrap();
@@ -216,9 +217,9 @@ fn main() {
     let strong_bot: Arc<dyn Bot> = Arc::new(SearchBot::strong());
     let value_bot: Arc<dyn Bot> = Arc::new(ValueTableBot::default());
     let engine_bot: Arc<dyn Bot> = Arc::new(EngineHeuristicBot);
-    let nn_bot: Option<Arc<dyn Bot>> = nn_eval
-        .as_ref()
-        .map(|ev| Arc::new(SearchBot::with_evaluator("nn_strong", ev.clone(), 1, 1, 8)) as Arc<dyn Bot>);
+    let nn_bot: Option<Arc<dyn Bot>> = nn_eval.as_ref().map(|ev| {
+        Arc::new(SearchBot::with_evaluator("nn_strong", ev.clone(), 1, 1, 8)) as Arc<dyn Bot>
+    });
 
     let chunk_size = (num_games + threads - 1) / threads;
     let partials: Vec<(Vec<f32>, usize)> = std::thread::scope(|scope| {
@@ -307,19 +308,24 @@ fn main() {
                         if key != last_key
                             && matches!(
                                 g.phase,
-                                Phase::Auction | Phase::Resources | Phase::Building | Phase::Bureaucracy
+                                Phase::Auction
+                                    | Phase::Resources
+                                    | Phase::Building
+                                    | Phase::Bureaucracy
                             )
                         {
                             last_key = key;
                             let sf = extract_state_features(&g);
-                            let per_seat: Vec<[f32; FLAT_STATE_DIM]> =
-                                (0..num_players).map(|s| encode_flat_state(&sf, s)).collect();
+                            let per_seat: Vec<[f32; FLAT_STATE_DIM]> = (0..num_players)
+                                .map(|s| encode_flat_state(&sf, s))
+                                .collect();
                             snapshots.push((per_seat, num_players));
                         }
 
                         let p = g.current_players[0];
                         // Small 4% epsilon exploration on non-critical moves for richer state coverage
-                        let mv = if (xorshift64(&mut rng) % 25) == 0 && g.phase != Phase::Bureaucracy
+                        let mv = if (xorshift64(&mut rng) % 25) == 0
+                            && g.phase != Phase::Bureaucracy
                         {
                             let legal = available_moves(&g, p);
                             let non_high: Vec<Move> = legal

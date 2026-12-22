@@ -359,6 +359,13 @@ fn resolve_fast_auction(g: &mut GameState, player_id: u8, bid: u16) {
     g.fast_bid_count = 0;
 
     let mut bids: Vec<u16> = g.players.iter().map(|p| p.bid).filter(|&b| b > 0).collect();
+    if bids.is_empty() {
+        if let Some(ap) = g.auctioning_player {
+            let floor = g.minimum_bid.max(1);
+            g.players[ap as usize].bid = floor;
+            bids.push(floor);
+        }
+    }
     let highest_bid = *bids.iter().max().expect("at least one positive fastBid");
     let highest_bidders: Vec<u8> = g
         .players

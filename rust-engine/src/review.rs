@@ -10,10 +10,13 @@
 //!   arrays in `candidates[].move` so BGS "Try in Analysis" forks cleanly!
 
 use crate::available_moves::available_moves;
-use crate::bot::{Bot, ValueTableBot};
+use crate::bot::{Bot, ValueTableBot, eval_position};
+use crate::features::{encode_candidate_move, extract_set_encoding, extract_state_features};
 use crate::json_bridge::{move_to_json, parse_move_json, parse_options_from_saved_state};
 use crate::live_state::plan_single_turn;
+use crate::mcts::MctsBot;
 use crate::nn::NeuralEvaluator;
+use crate::nn_v3::{NeuralV3Evaluator, PGNetV3};
 use crate::search::{Evaluator, SearchBot, ValueTableEvaluator};
 use crate::setup::setup;
 use crate::state::GameState;
@@ -119,6 +122,8 @@ pub struct CandidateEntry {
     pub label: String,
     pub margin: f64,
     pub projected: Vec<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prior: Option<f64>,
 }
 
 fn round1(x: f64) -> f64 {
@@ -133,6 +138,7 @@ fn round2(x: f64) -> f64 {
 fn projected_win_probs(
     g: &GameState,
     nn: Option<&Arc<NeuralEvaluator>>,
+    v3: Option<&Arc<PGNetV3>>,
     fallback: &ValueTableEvaluator,
 ) -> Vec<f64> {
     let n = g.num_players();
@@ -153,6 +159,12 @@ fn projected_win_probs(
         return winners
             .into_iter()
             .map(|w| if w { round1(100.0 / cnt) } else { 0.0 })
+            .collect();
+    }
+    if let Some(net) = v3 {
+        let preds = net.predict_all_seats(g);
+        return (0..n)
+            .map(|i| round1((preds[i].win_prob as f64) * 100.0))
             .collect();
     }
     if let Some(ev) = nn {
@@ -263,6 +275,7 @@ struct LoggedTurn {
 pub fn analyze_game<F>(
     req: &AnalyzeRequest,
     nn_eval: Option<Arc<NeuralEvaluator>>,
+    v3_net: Option<Arc<PGNetV3>>,
     model_version: &str,
     mut on_progress: F,
 ) -> Result<ReviewPayload, String>
@@ -328,7 +341,12 @@ where
                 log_index: i,
                 round: g.round,
                 actual: g.players.iter().map(|p| p.cities_count as f64).collect(),
-                projected: projected_win_probs(&g, nn_eval.as_ref(), &fallback_eval),
+                projected: projected_win_probs(
+                    &g,
+                    nn_eval.as_ref(),
+                    v3_net.as_ref(),
+                    &fallback_eval,
+                ),
             });
         }
 
@@ -403,7 +421,7 @@ where
         log_index: log.len(),
         round: g.round,
         actual: g.players.iter().map(|p| p.cities_powered as f64).collect(),
-        projected: projected_win_probs(&g, nn_eval.as_ref(), &fallback_eval),
+        projected: projected_win_probs(&g, nn_eval.as_ref(), v3_net.as_ref(), &fallback_eval),
     });
 
     // 2. Evaluate requested seats' non-trivial turns using SearchBot(NeuralEvaluator)
@@ -421,12 +439,19 @@ where
     let total_to_eval = eval_turns.len().max(1);
     on_progress(0, total_to_eval, "evaluating");
 
-    let evaluator: Arc<dyn Evaluator> = match &nn_eval {
-        Some(ev) => ev.clone(),
-        None => Arc::new(ValueTableEvaluator::default()),
+    let search_bot: Box<dyn Bot> = if let Some(ref net) = v3_net {
+        Box::new(MctsBot::new("review-v3", net.clone(), 2, 24))
+    } else {
+        let evaluator: Arc<dyn Evaluator> = match &nn_eval {
+            Some(ev) => ev.clone(),
+            None => Arc::new(ValueTableEvaluator::default()),
+        };
+        Box::new(SearchBot::with_evaluator("review", evaluator, 2, 1, 6))
     };
-    let search_bot = SearchBot::with_evaluator("review", evaluator.clone(), 2, 1, 6);
     let rollout_bot = ValueTableBot::default();
+    let _v3_eval_unused = v3_net
+        .as_ref()
+        .map(|n| NeuralV3Evaluator::new((**n).clone(), 0.15));
     let mut rng: u64 = 0xA5A5_5A5A_1234_9876;
 
     let mut decisions: Vec<ReviewDecision> = Vec::new();
@@ -457,7 +482,7 @@ where
                 apply_move(&mut sim, nm, cp);
                 steps += 1;
             }
-            projected_win_probs(&sim, nn_eval.as_ref(), &fallback_eval)
+            projected_win_probs(&sim, nn_eval.as_ref(), v3_net.as_ref(), &fallback_eval)
         };
 
         let played_proj = eval_after_turn(&turn.state_after);
@@ -465,25 +490,53 @@ where
         let played_label = describe_turn(&turn.state_before, &turn.moves);
         let played_move_val = Value::Array(turn.moves_json.clone());
 
-        // Build candidate turns: played turn + SearchBot's top move turn + ValueTable turn + Pass (if legal)
-        let mut cand_list: Vec<(Value, String, f64, Vec<f64>)> = Vec::new();
+        // Precompute V3 state embedding once for exact Candidate Policy Head `prior` probabilities!
+        let v3_emb = v3_net.as_ref().map(|net| {
+            let sf = extract_state_features(&turn.state_before);
+            let enc = extract_set_encoding(&turn.state_before, &sf, turn.seat as usize);
+            net.evaluate_set(&enc)
+        });
+        let base_vt = eval_position(&turn.state_before, turn.seat, &rollout_bot.weights) as f32;
+
+        // Build candidate turns: played turn + SearchBot/MCTS recommended turn + ValueTable turn + Pass (if legal)
+        let mut cand_list: Vec<(Value, String, f64, Vec<f64>, Option<f32>)> = Vec::new();
         let mut seen_moves: Vec<String> = Vec::new();
 
-        let mut add_cand = |mv_val: Value, label: String, proj: Vec<f64>| {
+        let mut add_cand = |mv_val: Value,
+                            label: String,
+                            proj: Vec<f64>,
+                            first_mv: Option<&Move>,
+                            after_st: &GameState| {
             let key = mv_val.to_string();
             if seen_moves.contains(&key) {
                 return;
             }
             seen_moves.push(key);
             let margin = margin_against_best_opp(&proj, turn.seat as usize);
-            cand_list.push((mv_val, label, margin, proj));
+            let logit = match (&v3_net, &v3_emb, first_mv) {
+                (Some(net), Some(emb), Some(fm)) => {
+                    let dv =
+                        eval_position(after_st, turn.seat, &rollout_bot.weights) as f32 - base_vt;
+                    let cf = encode_candidate_move(&turn.state_before, turn.seat, fm, dv);
+                    Some(net.score_candidate(emb, &cf))
+                }
+                _ => None,
+            };
+            cand_list.push((mv_val, label, margin, proj, logit));
         };
 
         // 1. Always include played move
-        add_cand(played_move_val.clone(), played_label.clone(), played_proj);
+        add_cand(
+            played_move_val.clone(),
+            played_label.clone(),
+            played_proj,
+            turn.moves.first(),
+            &turn.state_after,
+        );
 
-        // 2. Include SearchBot's recommended complete turn
-        let rec_turn_json = plan_single_turn(&turn.state_before, turn.seat, &search_bot, &mut rng);
+        // 2. Include SearchBot/MCTS recommended complete turn
+        let rec_turn_json =
+            plan_single_turn(&turn.state_before, turn.seat, search_bot.as_ref(), &mut rng);
         if !rec_turn_json.is_empty() {
             let mut sim = turn.state_before.clone();
             let mut parsed = Vec::new();
@@ -500,7 +553,7 @@ where
             if ok && !parsed.is_empty() {
                 let proj = eval_after_turn(&sim);
                 let lbl = describe_turn(&turn.state_before, &parsed);
-                add_cand(Value::Array(rec_turn_json), lbl, proj);
+                add_cand(Value::Array(rec_turn_json), lbl, proj, parsed.first(), &sim);
             }
         }
 
@@ -522,7 +575,7 @@ where
             if ok && !parsed.is_empty() {
                 let proj = eval_after_turn(&sim);
                 let lbl = describe_turn(&turn.state_before, &parsed);
-                add_cand(Value::Array(vt_turn_json), lbl, proj);
+                add_cand(Value::Array(vt_turn_json), lbl, proj, parsed.first(), &sim);
             }
         }
 
@@ -532,7 +585,13 @@ where
             let pass_json = vec![move_to_json(&sim, &Move::Pass)];
             apply_move(&mut sim, Move::Pass, turn.seat);
             let proj = eval_after_turn(&sim);
-            add_cand(Value::Array(pass_json), "Pass".into(), proj);
+            add_cand(
+                Value::Array(pass_json),
+                "Pass".into(),
+                proj,
+                Some(&Move::Pass),
+                &sim,
+            );
         }
 
         // Sort candidates best-first by acting seat's win probability (tie-broken by margin)!
@@ -545,24 +604,47 @@ where
         });
         cand_list.truncate(5);
 
+        // Softmax V3 Policy Head logits across the returned candidates to populate BGS `candidate.prior`!
+        let priors: Vec<Option<f64>> =
+            if cand_list.iter().all(|c| c.4.is_some()) && !cand_list.is_empty() {
+                let max_l = cand_list
+                    .iter()
+                    .map(|c| c.4.unwrap())
+                    .fold(f32::NEG_INFINITY, f32::max);
+                let exps: Vec<f64> = cand_list
+                    .iter()
+                    .map(|c| ((c.4.unwrap() - max_l) as f64).exp())
+                    .collect();
+                let sum: f64 = exps.iter().sum::<f64>().max(1e-9);
+                exps.into_iter()
+                    .map(|e| Some((e / sum * 1000.0).round() / 1000.0))
+                    .collect()
+            } else {
+                vec![None; cand_list.len()]
+            };
+
         // Loss in winProb percentage points (0..100), matching metric.unit = "winProb"
         let best_wp = cand_list[0].3[seat_idx];
         let loss = round2((best_wp - played_wp).max(0.0));
         let played_key = played_move_val.to_string();
         let played_rank = cand_list
             .iter()
-            .position(|(mv, _, _, _)| mv.to_string() == played_key);
+            .position(|(mv, _, _, _, _)| mv.to_string() == played_key);
 
         seat_losses.get_mut(&turn.seat).unwrap().push(loss);
 
         let candidates: Vec<CandidateEntry> = cand_list
             .into_iter()
-            .map(|(mv, label, margin, projected)| CandidateEntry {
-                move_payload: mv,
-                label,
-                margin,
-                projected,
-            })
+            .zip(priors)
+            .map(
+                |((mv, label, margin, projected, _), prior)| CandidateEntry {
+                    move_payload: mv,
+                    label,
+                    margin,
+                    projected,
+                    prior,
+                },
+            )
             .collect();
 
         decisions.push(ReviewDecision {
@@ -607,7 +689,9 @@ where
         model: ReviewModel {
             name: "pg-rust".into(),
             version: model_version.to_string(),
-            label: if nn_eval.is_some() {
+            label: if v3_net.is_some() {
+                "Expert (Neural V3 MCTS)".into()
+            } else if nn_eval.is_some() {
                 "Expert (Neural)".into()
             } else {
                 "Strong (ValueTable)".into()

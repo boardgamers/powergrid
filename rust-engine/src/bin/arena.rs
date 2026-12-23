@@ -4,6 +4,7 @@ fn main() {
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
     let fast_bid = raw_args.iter().any(|a| a == "--fastbid");
     let mut nn_weights_path: Option<String> = None;
+    let mut v3_weights_path: Option<String> = None;
     let mut variant = "recharged".to_string();
     let mut deck = "standard".to_string();
     let mut args: Vec<String> = Vec::new();
@@ -13,6 +14,9 @@ fn main() {
             i += 1;
         } else if raw_args[i] == "--nn" && i + 1 < raw_args.len() {
             nn_weights_path = Some(raw_args[i + 1].clone());
+            i += 2;
+        } else if raw_args[i] == "--v3" && i + 1 < raw_args.len() {
+            v3_weights_path = Some(raw_args[i + 1].clone());
             i += 2;
         } else if raw_args[i] == "--variant" && i + 1 < raw_args.len() {
             variant = raw_args[i + 1].clone();
@@ -49,6 +53,7 @@ fn main() {
         bots,
         custom_weights: None,
         nn_weights_path,
+        v3_weights_path,
     };
 
     let report = run_arena(&cfg);

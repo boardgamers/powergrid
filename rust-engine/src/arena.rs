@@ -5,7 +5,9 @@ use crate::available_moves::available_moves;
 use crate::bot::{
     Bot, EngineHeuristicBot, LookaheadBot, RandomBot, ValueTableBot, ValueWeights, eval_player,
 };
+use crate::mcts::{MctsBot, PolicyV3Bot};
 use crate::nn::{NeuralEvaluator, PGValueNet};
+use crate::nn_v3::{NeuralV3Evaluator, PGNetV3};
 use crate::search::SearchBot;
 use crate::setup::setup;
 use crate::static_data::static_data;
@@ -33,6 +35,8 @@ pub struct ArenaConfig {
     pub custom_weights: Option<ValueWeights>,
     #[serde(default)]
     pub nn_weights_path: Option<String>,
+    #[serde(default)]
+    pub v3_weights_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -93,6 +97,55 @@ pub struct RoundPoint {
     pub mean_money: f64,
 }
 
+pub fn make_bot_with_v3(
+    spec: &str,
+    custom_weights: Option<ValueWeights>,
+    nn_eval: Option<Arc<NeuralEvaluator>>,
+    v3_net: Option<Arc<PGNetV3>>,
+) -> Arc<dyn Bot> {
+    match spec {
+        "v3_policy" => {
+            if let Some(net) = v3_net {
+                return Arc::new(PolicyV3Bot::new("v3_policy(0-search)", net));
+            }
+            return make_bot(spec, custom_weights);
+        }
+        "v3_search" => {
+            if let Some(net) = v3_net {
+                let ev = Arc::new(NeuralV3Evaluator::new((*net).clone(), 0.20));
+                return Arc::new(SearchBot::with_evaluator("v3_search(d=1,r=1)", ev, 1, 1, 8));
+            }
+            return make_bot(spec, custom_weights);
+        }
+        "v3_search_expert" => {
+            if let Some(net) = v3_net {
+                let ev = Arc::new(NeuralV3Evaluator::new((*net).clone(), 0.20));
+                return Arc::new(SearchBot::with_evaluator(
+                    "v3_search(d=4,r=1)",
+                    ev,
+                    4,
+                    1,
+                    12,
+                ));
+            }
+            return make_bot(spec, custom_weights);
+        }
+        "v3_mcts" => {
+            if let Some(net) = v3_net {
+                return Arc::new(MctsBot::new("v3_mcts(d=2,s=40)", net, 2, 40));
+            }
+            return make_bot(spec, custom_weights);
+        }
+        "v3_mcts_deep" => {
+            if let Some(net) = v3_net {
+                return Arc::new(MctsBot::new("v3_mcts(d=4,s=60)", net, 4, 60));
+            }
+            return make_bot(spec, custom_weights);
+        }
+        _ => make_bot_with_nn(spec, custom_weights, nn_eval),
+    }
+}
+
 pub fn make_bot_with_nn(
     spec: &str,
     custom_weights: Option<ValueWeights>,
@@ -102,6 +155,18 @@ pub fn make_bot_with_nn(
         "nn_strong" => {
             if let Some(ev) = nn_eval {
                 return Arc::new(SearchBot::with_evaluator("nn_strong(d=1,r=1)", ev, 1, 1, 8));
+            }
+            return Arc::new(SearchBot::strong());
+        }
+        "nn_hybrid_015" | "nn_hybrid_030" | "nn_hybrid_050" => {
+            if let Some(ev) = nn_eval {
+                let b = match spec {
+                    "nn_hybrid_015" => 0.15,
+                    "nn_hybrid_030" => 0.30,
+                    _ => 0.50,
+                };
+                let hybrid = Arc::new(NeuralEvaluator::with_vt_blend(ev.net.clone(), b));
+                return Arc::new(SearchBot::with_evaluator(spec, hybrid, 1, 1, 8));
             }
             return Arc::new(SearchBot::strong());
         }
@@ -370,10 +435,14 @@ pub fn run_arena(cfg: &ArenaConfig) -> ArenaReport {
             .ok()
             .map(|net| Arc::new(NeuralEvaluator::new(net)))
     });
+    let v3_net: Option<Arc<PGNetV3>> = cfg
+        .v3_weights_path
+        .as_ref()
+        .and_then(|p| PGNetV3::load_file(p).ok().map(Arc::new));
     let bot_impls: Vec<Arc<dyn Bot>> = cfg
         .bots
         .iter()
-        .map(|s| make_bot_with_nn(s, cfg.custom_weights, nn_eval.clone()))
+        .map(|s| make_bot_with_v3(s, cfg.custom_weights, nn_eval.clone(), v3_net.clone()))
         .collect();
 
     // Build job list: (seed_idx, rotation)

@@ -1005,3 +1005,263 @@ pub fn encode_flat_state(f: &StateFeatures, perspective_pid: usize) -> [f32; FLA
     v[79] = ((g.round as f32) - (me.cities_count as f32) * 0.6).clamp(-10.0, 10.0) / 10.0;
     v
 }
+
+// === V3 DeepSets Structured State & Candidate Move Encodings ===
+
+pub const MAX_MARKET_SLOTS: usize = 10;
+pub const MARKET_PLANT_DIM: usize = 14;
+pub const MAX_OPP_SLOTS: usize = 5;
+pub const OPP_SEAT_DIM: usize = 20;
+pub const CANDIDATE_DIM: usize = 24;
+
+/// Set-structured, permutation-invariant encoding of a Power Grid state from `perspective_pid`'s view.
+#[derive(Debug, Clone)]
+pub struct StateSetEncoding {
+    pub me: [f32; FLAT_STATE_DIM],
+    pub market: [[f32; MARKET_PLANT_DIM]; MAX_MARKET_SLOTS],
+    pub market_len: usize,
+    pub opps: [[f32; OPP_SEAT_DIM]; MAX_OPP_SLOTS],
+    pub opps_len: usize,
+}
+
+fn encode_market_plant(
+    g: &GameState,
+    pid: usize,
+    pp: Plant,
+    marginal: &[[f32; 4]; 4],
+    is_actual: bool,
+    is_chosen: bool,
+) -> [f32; MARKET_PLANT_DIM] {
+    let pf = plant_features_for(g, pid, pp, marginal);
+    let mut out = [0.0f32; MARKET_PLANT_DIM];
+    out[0] = pf.printed_num / 50.0;
+    out[1] = pf.min_bid_now / 50.0;
+    out[2] = pf.effective_cities_powered / 8.0;
+    out[3] = (pf.burn_cost as f32) / 3.0;
+    out[4] = pf.round_fuel_cost / 24.0;
+    match pf.plant_type {
+        PlantType::Coal => out[5] = 1.0,
+        PlantType::Oil => out[6] = 1.0,
+        PlantType::Garbage => out[7] = 1.0,
+        PlantType::Uranium => out[8] = 1.0,
+        PlantType::Hybrid | PlantType::GarbageOilHybrid => out[9] = 1.0,
+        PlantType::Wind | PlantType::Nuclear => out[10] = 1.0,
+        PlantType::Step3 => {}
+    }
+    out[11] = if is_actual { 1.0 } else { 0.0 };
+    out[12] = if pf.is_mine { 1.0 } else { 0.0 };
+    out[13] = if is_chosen { 1.0 } else { 0.0 };
+    out
+}
+
+pub fn extract_set_encoding(
+    g: &GameState,
+    sf: &StateFeatures,
+    perspective_pid: usize,
+) -> StateSetEncoding {
+    let me = encode_flat_state(sf, perspective_pid);
+    let marginal = &sf.players[perspective_pid].marginal_fuel_costs;
+
+    let mut market = [[0.0f32; MARKET_PLANT_DIM]; MAX_MARKET_SLOTS];
+    let mut market_len = 0usize;
+    if let Some(chosen) = g.chosen_power_plant {
+        if market_len < MAX_MARKET_SLOTS {
+            market[market_len] =
+                encode_market_plant(g, perspective_pid, chosen, marginal, true, true);
+            market_len += 1;
+        }
+    }
+    for &pp in &g.actual_market {
+        if market_len >= MAX_MARKET_SLOTS {
+            break;
+        }
+        market[market_len] = encode_market_plant(g, perspective_pid, pp, marginal, true, false);
+        market_len += 1;
+    }
+    for &pp in &g.future_market {
+        if market_len >= MAX_MARKET_SLOTS {
+            break;
+        }
+        market[market_len] = encode_market_plant(g, perspective_pid, pp, marginal, false, false);
+        market_len += 1;
+    }
+
+    let target = (sf.global.cities_to_end_game as f32).max(1.0);
+    let my_cities = sf.players[perspective_pid].cities_count as f32;
+    let my_pow = sf.players[perspective_pid].max_powerable_now as f32;
+    let n_denom = (sf.global.num_players.saturating_sub(1)).max(1) as f32;
+
+    let mut opps = [[0.0f32; OPP_SEAT_DIM]; MAX_OPP_SLOTS];
+    let mut opps_len = 0usize;
+    for pid in 0..sf.num_players {
+        if pid == perspective_pid || opps_len >= MAX_OPP_SLOTS {
+            continue;
+        }
+        let op = &sf.players[pid];
+        let pl = &g.players[pid];
+        let mut burn = [0.0f32; 4];
+        for &pp in &pl.power_plants {
+            if g.is_uranium_mine(pp) {
+                continue;
+            }
+            let c = pp.cost as f32;
+            match pp.plant_type {
+                PlantType::Coal => burn[0] += c,
+                PlantType::Oil => burn[1] += c,
+                PlantType::Garbage => burn[2] += c,
+                PlantType::Uranium => burn[3] += c,
+                PlantType::Hybrid => {
+                    burn[0] += 0.5 * c;
+                    burn[1] += 0.5 * c;
+                }
+                PlantType::GarbageOilHybrid => {
+                    burn[2] += 0.5 * c;
+                    burn[1] += 0.5 * c;
+                }
+                _ => {}
+            }
+        }
+        let mut row = [0.0f32; OPP_SEAT_DIM];
+        row[0] = op.money / 100.0;
+        row[1] = (op.cities_count as f32) / target;
+        row[2] = (op.total_plant_capacity as f32) / target;
+        row[3] = (op.max_powerable_now as f32) / target;
+        row[4] = (op.turn_order_rank as f32) / n_denom;
+        row[5] = (op.max_plant_printed as f32) / 50.0;
+        row[6] = op.expected_round_fuel_cost / 30.0;
+        row[7] = op.next3_build_cost.min(200.0) / 100.0;
+        for r in 0..4 {
+            row[8 + r] = (op.fuel_left[r] as f32) / 8.0;
+            row[12 + r] = burn[r] / 6.0;
+        }
+        row[16] = if pl.passed || pl.skip_auction {
+            1.0
+        } else {
+            0.0
+        };
+        row[17] = ((op.cities_count as f32) - my_cities) / target;
+        row[18] = ((op.max_powerable_now as f32) - my_pow) / target;
+        row[19] = (op.reachable_open_slots as f32) / 40.0;
+        opps[opps_len] = row;
+        opps_len += 1;
+    }
+
+    StateSetEncoding {
+        me,
+        market,
+        market_len,
+        opps,
+        opps_len,
+    }
+}
+
+/// Encode ANY legal Power Grid move into a uniform 24-dim feature vector for the Candidate Policy Head.
+pub fn encode_candidate_move(
+    g: &GameState,
+    pid: u8,
+    mv: &crate::types::Move,
+    vt_delta: f32,
+) -> [f32; CANDIDATE_DIM] {
+    use crate::types::Move;
+    let p = &g.players[pid as usize];
+    let money = (p.money.max(1)) as f32;
+    let marginal = compute_marginal_fuel_costs(g, p);
+    let mut out = [0.0f32; CANDIDATE_DIM];
+
+    match *mv {
+        Move::ChoosePowerPlant(nx10) => {
+            out[0] = 1.0;
+            if let Some(&pp) = g.actual_market.iter().find(|x| x.number_x10 == nx10) {
+                let pf = plant_features_for(g, pid as usize, pp, &marginal);
+                out[6] = pf.min_bid_now / 100.0;
+                out[7] = (pf.min_bid_now / money).min(2.0);
+                out[8] = pf.effective_cities_powered / 8.0;
+                out[9] = pf.round_fuel_cost / 24.0;
+                out[10] = if pf.is_ecological || pf.plant_type == PlantType::Nuclear {
+                    1.0
+                } else {
+                    0.0
+                };
+                match pf.plant_type {
+                    PlantType::Coal | PlantType::Hybrid => out[18] = 1.0,
+                    PlantType::Oil => out[19] = 1.0,
+                    PlantType::Garbage | PlantType::GarbageOilHybrid => out[20] = 1.0,
+                    PlantType::Uranium => out[21] = 1.0,
+                    _ => {}
+                }
+            }
+        }
+        Move::Bid(b) => {
+            out[1] = 1.0;
+            let bf = b as f32;
+            out[6] = bf / 100.0;
+            out[7] = (bf / money).min(2.0);
+            out[11] = ((bf - (g.minimum_bid as f32)).max(0.0) / 30.0).min(3.0);
+            if let Some(pp) = g.chosen_power_plant {
+                let pf = plant_features_for(g, pid as usize, pp, &marginal);
+                out[8] = pf.effective_cities_powered / 8.0;
+                out[9] = pf.round_fuel_cost / 24.0;
+                out[10] = if pf.is_ecological || pf.plant_type == PlantType::Nuclear {
+                    1.0
+                } else {
+                    0.0
+                };
+            }
+        }
+        Move::BuyResource { resource, .. } => {
+            out[2] = 1.0;
+            let r = resource as usize;
+            let price = marginal[r][0].min(16.0);
+            out[6] = price / 100.0;
+            out[7] = (price / money).min(2.0);
+            out[18 + r] = 1.0;
+        }
+        Move::Build {
+            city_id,
+            price,
+            free_jump,
+        } => {
+            out[3] = 1.0;
+            let cf = extract_build_candidate_features(g, pid, city_id, price, free_jump);
+            let pf = price as f32;
+            out[6] = pf / 100.0;
+            out[7] = (pf / money).min(2.0);
+            out[13] = (cf.expansion_unlocks / 4.0).min(2.0);
+            out[14] = (cf.blocks_last_slot_for_opponents as f32) / 3.0;
+            out[15] = if cf.unlocks_nuclear
+                || cf.is_wien
+                || cf.is_alpine
+                || cf.is_versailles
+                || cf.opens_new_island
+            {
+                1.0
+            } else {
+                0.0
+            };
+            out[16] = if cf.triggers_step2 { 1.0 } else { 0.0 };
+            out[17] = if cf.triggers_endgame { 1.0 } else { 0.0 };
+        }
+        Move::UsePowerPlant { cities_powered, .. } => {
+            out[4] = 1.0;
+            out[8] = (cities_powered as f32) / 8.0;
+        }
+        Move::Pass => {
+            out[5] = 1.0;
+            out[23] = 1.0;
+        }
+        Move::DiscardPowerPlant { plant_x10, .. } => {
+            out[5] = 1.0;
+            out[6] = ((plant_x10 / 10) as f32) / 50.0;
+        }
+        Move::DiscardResources(r) => {
+            out[5] = 1.0;
+            out[18 + (r as usize)] = 1.0;
+        }
+        _ => {
+            out[5] = 1.0;
+        }
+    }
+
+    out[22] = (vt_delta / 40.0).clamp(-3.0, 3.0);
+    out
+}

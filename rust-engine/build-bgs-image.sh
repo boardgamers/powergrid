@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Builds a hardened linux/amd64 container image (`cr.hf.co/boardgamers/powergrid:latest`)
 # compiling inside rust:1.93-bookworm (exact Bookworm glibc) from an allowlisted temporary context
-# containing ONLY Rust sources + static_data.json + the private `.pgvn` model weights.
+# containing ONLY Rust sources + static_data.json + the private `.pgv3` model weights.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-MODEL="${MODEL:-runs/value_gen5.pgvn}"
+MODEL="${MODEL:-runs/v3_gen3.pgv3}"
 IMAGE="${IMAGE:-cr.hf.co/boardgamers/powergrid:latest}"
-MODEL_VERSION="${MODEL_VERSION:-pg-rust-gen5-v2}"
+MODEL_VERSION="${MODEL_VERSION:-pg-rust-v3-gen3}"
 
 if [[ ! -f "$MODEL" ]]; then
     echo "Missing private model file: $MODEL" >&2
@@ -19,7 +19,7 @@ trap 'rm -rf "$ctx"' EXIT
 
 cp Cargo.toml Cargo.lock Dockerfile "$ctx/"
 cp -a data src workbench "$ctx/"
-cp "$MODEL" "$ctx/value.pgvn"
+cp "$MODEL" "$ctx/model.bin"
 
 docker build --platform linux/amd64 \
     --build-arg "MODEL_VERSION=$MODEL_VERSION" \

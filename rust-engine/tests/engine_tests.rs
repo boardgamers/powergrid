@@ -115,6 +115,7 @@ fn seat_rotated_arena_is_symmetric_and_lookahead_beats_value_table() {
         bots: vec!["value".into(); 4],
         custom_weights: None,
         nn_weights_path: None,
+        v3_weights_path: None,
     });
     assert_eq!(sym.ended_games, 16);
     for b in &sym.bots {
@@ -138,6 +139,7 @@ fn seat_rotated_arena_is_symmetric_and_lookahead_beats_value_table() {
         ],
         custom_weights: None,
         nn_weights_path: None,
+        v3_weights_path: None,
     });
     assert_eq!(match_res.ended_games, 16);
     assert!(match_res.bots[0].win_rate > 0.65);
@@ -230,6 +232,7 @@ fn expert_search_beats_strong_and_value_on_germany_fastbid() {
         ],
         custom_weights: None,
         nn_weights_path: None,
+        v3_weights_path: None,
     });
     assert_eq!(res.ended_games, 8);
     assert!(res.bots[0].mean_rank < res.bots[3].mean_rank);
@@ -269,4 +272,62 @@ fn pgvn_binary_roundtrip_and_neural_evaluator_finite() {
     let wp_sum: f32 = (0..4).map(|i| preds[i].win_prob).sum();
     assert!((wp_sum - 1.0).abs() < 1e-4);
     assert!(ev.eval_relative(&g, 0).is_finite());
+}
+
+#[test]
+fn pgv3_binary_roundtrip_and_mcts_legal_move() {
+    use pg_engine::bot::Bot;
+    use pg_engine::features::{CANDIDATE_DIM, FLAT_STATE_DIM, MARKET_PLANT_DIM, OPP_SEAT_DIM};
+    use pg_engine::mcts::{MctsBot, PolicyV3Bot};
+    use pg_engine::nn_v3::{NeuralV3Evaluator, PGNetV3};
+    use pg_engine::search::Evaluator;
+    use std::sync::Arc;
+
+    let set_dim = 4usize;
+    let hidden = 8usize;
+    let mid = 4usize;
+    let res_blocks = 2usize;
+    let pol_dim = 4usize;
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(b"PGV3");
+    for v in [
+        1u32,
+        FLAT_STATE_DIM as u32,
+        set_dim as u32,
+        hidden as u32,
+        mid as u32,
+        res_blocks as u32,
+        pol_dim as u32,
+    ] {
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+    let trunk_in = FLAT_STATE_DIM + 4 * set_dim;
+    let floats_needed = FLAT_STATE_DIM * 2
+        + (MARKET_PLANT_DIM * set_dim + set_dim)
+        + (OPP_SEAT_DIM * set_dim + set_dim)
+        + (trunk_in * hidden + hidden)
+        + (hidden * hidden + hidden) * (2 * res_blocks)
+        + (hidden * mid + mid)
+        + (mid * 3 + 3)
+        + (hidden * pol_dim + pol_dim)
+        + ((pol_dim + CANDIDATE_DIM) * pol_dim + pol_dim)
+        + (pol_dim * 1 + 1);
+    for _ in 0..floats_needed {
+        bytes.extend_from_slice(&0.01f32.to_le_bytes());
+    }
+    let net = Arc::new(PGNetV3::from_bytes(&bytes).expect("valid synthetic PGV3"));
+    let g = setup(4, GameOptions { fast_bid: true, ..Default::default() }, "v3-unit");
+    let preds = net.predict_all_seats(&g);
+    let wp_sum: f32 = (0..4).map(|i| preds[i].win_prob).sum();
+    assert!((wp_sum - 1.0).abs() < 1e-4);
+    let ev = NeuralV3Evaluator::new((*net).clone(), 0.15);
+    assert!(ev.eval_relative(&g, 0).is_finite());
+
+    let p = g.current_players[0];
+    let legal = available_moves(&g, p);
+    let mut rng = 42u64;
+    let pol_mv = PolicyV3Bot::new("pol", net.clone()).choose_move(&g, p, &mut rng);
+    assert!(legal.contains(&pol_mv));
+    let mcts_mv = MctsBot::new("mcts", net, 2, 12).choose_move(&g, p, &mut rng);
+    assert!(legal.contains(&mcts_mv));
 }

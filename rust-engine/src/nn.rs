@@ -237,15 +237,30 @@ impl PGValueNet {
     }
 }
 
-/// Pure-Rust `Evaluator` powered by `PGValueNet`.
+/// Pure-Rust `Evaluator` powered by `PGValueNet`, with optional heuristic leaf blend (`vt_weight`).
 #[derive(Debug, Clone)]
 pub struct NeuralEvaluator {
     pub net: PGValueNet,
+    /// Optional blend weight for `ValueTableEvaluator` Elektro-margin at leaf (0.0 = pure NN).
+    pub vt_blend: f64,
+    pub vt_weights: crate::bot::ValueWeights,
 }
 
 impl NeuralEvaluator {
     pub fn new(net: PGValueNet) -> Self {
-        Self { net }
+        Self {
+            net,
+            vt_blend: 0.0,
+            vt_weights: crate::bot::ValueWeights::default(),
+        }
+    }
+
+    pub fn with_vt_blend(net: PGValueNet, vt_blend: f64) -> Self {
+        Self {
+            net,
+            vt_blend,
+            vt_weights: crate::bot::ValueWeights::default(),
+        }
     }
 }
 
@@ -313,6 +328,12 @@ impl Evaluator for NeuralEvaluator {
             cnt += 1.0;
         }
         let mean_opp = if cnt > 0.0 { sum_opp / cnt } else { 0.0 };
-        my_v - (0.65 * best_opp + 0.35 * mean_opp)
+        let nn_rel = my_v - (0.65 * best_opp + 0.35 * mean_opp);
+        if self.vt_blend > 0.0 {
+            let vt_rel = crate::bot::eval_position(g, pid, &self.vt_weights);
+            nn_rel + self.vt_blend * vt_rel
+        } else {
+            nn_rel
+        }
     }
 }

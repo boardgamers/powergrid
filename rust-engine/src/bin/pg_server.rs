@@ -12,7 +12,9 @@
 
 use pg_engine::bot::{Bot, EngineHeuristicBot, ValueTableBot};
 use pg_engine::live_state::{from_live_state_json, plan_bot_lines};
+use pg_engine::mcts::{MctsBot, PolicyV3Bot};
 use pg_engine::nn::{NeuralEvaluator, PGValueNet};
+use pg_engine::nn_v3::PGNetV3;
 use pg_engine::review::{AnalyzeRequest, analyze_game};
 use pg_engine::search::SearchBot;
 use serde::Deserialize;
@@ -29,6 +31,7 @@ const MAX_REVIEW_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 #[derive(Clone)]
 struct ServerCtx {
     nn_eval: Option<Arc<NeuralEvaluator>>,
+    v3_net: Option<Arc<PGNetV3>>,
     model_version: String,
 }
 
@@ -38,14 +41,26 @@ struct MoveRequest {
     player: u8,
 }
 
-fn select_bot(level: &str, nn_eval: Option<&Arc<NeuralEvaluator>>) -> Arc<dyn Bot> {
+fn select_bot(
+    level: &str,
+    nn_eval: Option<&Arc<NeuralEvaluator>>,
+    v3_net: Option<&Arc<PGNetV3>>,
+) -> Arc<dyn Bot> {
     match level.to_ascii_lowercase().as_str() {
         "beginner" | "easy" | "1" => Arc::new(EngineHeuristicBot),
         "casual" | "medium" | "2" => Arc::new(ValueTableBot::default()),
-        "strong" | "3" => Arc::new(SearchBot::strong()),
+        "strong" | "3" => {
+            if let Some(net) = v3_net {
+                Arc::new(PolicyV3Bot::new("strong", net.clone()))
+            } else {
+                Arc::new(SearchBot::strong())
+            }
+        }
         // "expert" / "4" / legacy "replica1" / "replica2" / "default" / "germany" -> best Neural Expert!
         _ => {
-            if let Some(ev) = nn_eval {
+            if let Some(net) = v3_net {
+                Arc::new(MctsBot::new("expert", net.clone(), 3, 48))
+            } else if let Some(ev) = nn_eval {
                 Arc::new(SearchBot::with_evaluator("expert", ev.clone(), 4, 1, 12))
             } else {
                 Arc::new(SearchBot::expert())
@@ -135,7 +150,8 @@ fn handle_client(mut stream: TcpStream, ctx: Arc<ServerCtx>) {
                 "ok": true,
                 "service": "pg-rust-server",
                 "levels": ["beginner", "casual", "strong", "expert"],
-                "nnLoaded": ctx.nn_eval.is_some(),
+                "nnLoaded": ctx.v3_net.is_some() || ctx.nn_eval.is_some(),
+                "v3Loaded": ctx.v3_net.is_some(),
                 "modelVersion": ctx.model_version,
             }))
             .unwrap();
@@ -144,7 +160,8 @@ fn handle_client(mut stream: TcpStream, ctx: Arc<ServerCtx>) {
         ("GET", "/ready") => {
             let payload = serde_json::to_vec(&serde_json::json!({
                 "ready": true,
-                "nnLoaded": ctx.nn_eval.is_some(),
+                "nnLoaded": ctx.v3_net.is_some() || ctx.nn_eval.is_some(),
+                "v3Loaded": ctx.v3_net.is_some(),
                 "modelVersion": ctx.model_version,
             }))
             .unwrap();
@@ -189,7 +206,7 @@ fn handle_client(mut stream: TcpStream, ctx: Arc<ServerCtx>) {
                 return;
             }
 
-            let bot = select_bot(level, ctx.nn_eval.as_ref());
+            let bot = select_bot(level, ctx.nn_eval.as_ref(), ctx.v3_net.as_ref());
             let lines = plan_bot_lines(&g, req.player, bot.as_ref(), &mut rng);
             let resp = serde_json::to_vec(&serde_json::json!({ "lines": lines })).unwrap();
             send_json(&mut stream, "200 OK", &resp);
@@ -215,6 +232,7 @@ fn handle_client(mut stream: TcpStream, ctx: Arc<ServerCtx>) {
                 let result = analyze_game(
                     &req,
                     ctx.nn_eval.clone(),
+                    ctx.v3_net.clone(),
                     &ctx.model_version,
                     |done, total, phase| {
                         let msg =
@@ -239,7 +257,13 @@ fn handle_client(mut stream: TcpStream, ctx: Arc<ServerCtx>) {
                     }
                 }
             } else {
-                match analyze_game(&req, ctx.nn_eval.clone(), &ctx.model_version, |_, _, _| {}) {
+                match analyze_game(
+                    &req,
+                    ctx.nn_eval.clone(),
+                    ctx.v3_net.clone(),
+                    &ctx.model_version,
+                    |_, _, _| {},
+                ) {
                     Ok(payload) => {
                         let json = serde_json::to_vec(&payload).unwrap();
                         if json.len() > MAX_REVIEW_RESPONSE_BYTES {
@@ -276,23 +300,39 @@ fn main() {
         .position(|a| a == "--nn")
         .and_then(|i| args.get(i + 1))
         .cloned()
-        .or_else(|| std::env::var("PG_MODEL_PATH").ok());
+        .or_else(|| std::env::var("PG_MODEL_PATH").ok())
+        .filter(|s| !s.is_empty());
+    let v3_model_path = args
+        .iter()
+        .position(|a| a == "--v3")
+        .and_then(|i| args.get(i + 1))
+        .cloned()
+        .or_else(|| std::env::var("PG_V3_MODEL_PATH").ok())
+        .filter(|s| !s.is_empty());
     let model_version = args
         .iter()
         .position(|a| a == "--version")
         .and_then(|i| args.get(i + 1))
         .cloned()
         .or_else(|| std::env::var("PG_MODEL_VERSION").ok())
-        .unwrap_or_else(|| "v1".to_string());
+        .unwrap_or_else(|| "v3".to_string());
 
     let nn_eval = model_path.as_ref().map(|p| {
         let net = PGValueNet::load_file(p).expect("load PGVN weights at startup");
         println!("Loaded private PGVN model from {p} (version={model_version})");
-        Arc::new(NeuralEvaluator::new(net))
+        Arc::new(NeuralEvaluator::with_vt_blend(net, 0.15))
+    });
+    let v3_net = v3_model_path.as_ref().map(|p| {
+        let net = PGNetV3::load_file(p).expect("load PGV3 weights at startup");
+        println!(
+            "Loaded private PGV3 DeepSets Value+Policy model from {p} (version={model_version})"
+        );
+        Arc::new(net)
     });
 
     let ctx = Arc::new(ServerCtx {
         nn_eval,
+        v3_net,
         model_version,
     });
     let addr = format!("{bind_host}:{port}");

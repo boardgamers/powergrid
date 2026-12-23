@@ -19,3 +19,10 @@ rust-engine/target/
 rust-engine/corpus/
 rust-engine/runs/
 rust-engine/train/.venv/
+
+# Private V3 neural weights & datasets
+*.pgvn
+*.pgv3
+*.pgdata
+*.pgv3data
+*.pt

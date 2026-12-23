@@ -36,11 +36,10 @@ def main():
         print(f"Uploading source bundle ({bundle.stat().st_size/1024:.1f} KiB)...")
         api.upload_file(path_or_fileobj=str(bundle), path_in_repo="v3/source-bundle.tar.gz", repo_id=REPO_ID, repo_type="dataset")
 
-    for name in ["value_gen5.pgvn", "v3_human.pgv3", "v3_human.pt", "v3_human.pgv3data"]:
+    upload_files = os.environ.get("UPLOAD_FILES", "v3_human_allphase.pgv3data").split(",")
+    for name in [x.strip() for x in upload_files if x.strip()]:
         p = ROOT / "runs" / name
         assert p.is_file(), f"Missing {p}"
-        if name == "v3_human.pgv3data" and os.environ.get("SKIP_HUMAN_DATA_UPLOAD") == "1":
-            continue
         print(f"Uploading {name} ({p.stat().st_size/(1024*1024):.1f} MiB)...")
         api.upload_file(path_or_fileobj=str(p), path_in_repo=f"v3/{name}", repo_id=REPO_ID, repo_type="dataset")
 
@@ -63,7 +62,10 @@ def main():
         flavor="cpu-performance",
         env={
             "HF_REPO_ID": REPO_ID,
-            "GEN_SCHEDULE": json.dumps([[1, 3000, 28, 12], [2, 4000, 32, 12], [3, 5000, 36, 14]]),
+            "HUMAN_DATA_FILE": os.environ.get("HUMAN_DATA_FILE", "v3/v3_human_allphase.pgv3data"),
+            "SEED_PGV3_FILE": os.environ.get("SEED_PGV3_FILE", "v3/v3_gen3.pgv3"),
+            "SEED_PT_FILE": os.environ.get("SEED_PT_FILE", "v3/v3_gen3.pt"),
+            "GEN_SCHEDULE": os.environ.get("GEN_SCHEDULE", json.dumps([[4, 4000, 32, 10]])),
         },
         secrets={"HF_TOKEN": token},
         timeout="4h",

@@ -162,16 +162,32 @@ async function main() {
             assert.deepEqual(payload.seats, [0]);
             assert.ok(payload.summary.bySeat['0'].evaluated > 0);
             assert.ok(Array.isArray(payload.timeline) && payload.timeline.length > 5);
+            const moveRawIndices = [];
+            for (let li = 0; li < saved.data.log.length; li++) {
+                if (saved.data.log[li].type === 'move') moveRawIndices.push(li);
+            }
+            const totalMoves = moveRawIndices.length;
+            assert.ok(
+                payload.timeline.every((pt) => pt.logIndex >= 1 && pt.logIndex <= totalMoves),
+                `timeline logIndex out of 1..=${totalMoves} range`
+            );
+            assert.equal(
+                payload.timeline[payload.timeline.length - 1].logIndex,
+                totalMoves,
+                'final timeline point must match replay:info.end (totalMoves)'
+            );
             const seenKeys = new Set();
             for (const dec of payload.decisions) {
+                assert.ok(dec.logIndex >= 1 && dec.logIndex <= totalMoves, `decision logIndex ${dec.logIndex} out of 1..=${totalMoves}`);
                 const key = `${dec.logIndex}:${dec.seat}:${dec.step ?? 0}`;
                 assert.ok(!seenKeys.has(key), `duplicate decision key ${key}`);
                 seenKeys.add(key);
                 assert.ok(dec.loss >= 0);
                 assert.ok(dec.candidates.length >= 1 && dec.candidates.length <= 10);
 
-                // Verify EVERY candidate.move works on REAL JS wrapper.replay(state, { to: logIndex }) + analysisMove!
-                const pos = wrapper.replay(JSON.parse(JSON.stringify(saved.data)), { to: dec.logIndex });
+                // Map 1-based move-only index back to pre-turn raw log index & verify EVERY candidate.move on real JS wrapper!
+                const rawIdx = moveRawIndices[dec.logIndex - 1];
+                const pos = wrapper.replay(JSON.parse(JSON.stringify(saved.data)), { to: rawIdx });
                 for (const cand of dec.candidates) {
                     totalCandidatesChecked++;
                     try {

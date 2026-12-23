@@ -164,6 +164,7 @@ fn collect_human_corpus(corpus_dir: &str, start_game_id: u32) -> (Vec<f32>, usiz
                     let mut samples: Vec<PendingSample> = Vec::new();
                     let mut valid = true;
                     let mut move_idx = 0usize;
+                    let mut last_phase_snap = (0u16, 255u8);
 
                     for item in log {
                         if item["type"].as_str() != Some("move") {
@@ -192,6 +193,30 @@ fn collect_human_corpus(corpus_dir: &str, start_game_id: u32) -> (Vec<f32>, usiz
                         if !is_legal {
                             valid = false;
                             break;
+                        }
+
+                        // Emit balanced all-seat Value samples at EVERY (round, phase) transition — INCLUDING Bureaucracy!
+                        let pkey = (g.round, g.phase as u8);
+                        if pkey != last_phase_snap
+                            && matches!(
+                                g.phase,
+                                Phase::Auction | Phase::Resources | Phase::Building | Phase::Bureaucracy
+                            )
+                        {
+                            last_phase_snap = pkey;
+                            let sf = extract_state_features(&g);
+                            for s_idx in 0..num_players {
+                                let enc = extract_set_encoding(&g, &sf, s_idx);
+                                let elo = seat_elos.get(s_idx).copied().unwrap_or(250.0);
+                                let w = (1.5 + ((elo - 250.0).max(0.0) / 100.0)).clamp(1.2, 3.5);
+                                samples.push(PendingSample {
+                                    seat: s_idx,
+                                    enc,
+                                    cands: Vec::new(),
+                                    cand_probs: Vec::new(),
+                                    weight: w,
+                                });
+                            }
                         }
 
                         // Record behavioral-cloning Policy + Value sample on non-trivial human decisions!
@@ -407,10 +432,35 @@ fn main() {
                             &seed,
                         );
 
-                        let mut samples: Vec<PendingSample> = Vec::with_capacity(64);
+                        let mut samples: Vec<PendingSample> = Vec::with_capacity(96);
                         let mut steps = 0usize;
+                        let mut last_phase_snap = (0u16, 255u8);
 
                         while g.phase != Phase::GameEnd && steps < 2000 {
+                            // Balanced all-seat Value snapshot at EVERY (round, phase) transition — including Bureaucracy!
+                            let pkey = (g.round, g.phase as u8);
+                            if pkey != last_phase_snap
+                                && matches!(
+                                    g.phase,
+                                    Phase::Auction
+                                        | Phase::Resources
+                                        | Phase::Building
+                                        | Phase::Bureaucracy
+                                )
+                            {
+                                last_phase_snap = pkey;
+                                let sf = extract_state_features(&g);
+                                for s_idx in 0..num_players {
+                                    samples.push(PendingSample {
+                                        seat: s_idx,
+                                        enc: extract_set_encoding(&g, &sf, s_idx),
+                                        cands: Vec::new(),
+                                        cand_probs: Vec::new(),
+                                        weight: 1.5,
+                                    });
+                                }
+                            }
+
                             let p = g.current_players[0];
                             let legal = available_moves(&g, p);
                             if legal.is_empty() {

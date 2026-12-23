@@ -46,9 +46,12 @@ def main():
     with tarfile.open(bundle, "r:gz") as tf:
         tf.extractall(WORK)
 
-    human_data = Path(hf_hub_download(repo_id=REPO_ID, repo_type="dataset", filename="v3/v3_human.pgv3data"))
-    cur_pgv3 = Path(hf_hub_download(repo_id=REPO_ID, repo_type="dataset", filename="v3/v3_human.pgv3"))
-    cur_pt = Path(hf_hub_download(repo_id=REPO_ID, repo_type="dataset", filename="v3/v3_human.pt"))
+    human_file = os.environ.get("HUMAN_DATA_FILE", "v3/v3_human_allphase.pgv3data")
+    seed_pgv3_file = os.environ.get("SEED_PGV3_FILE", "v3/v3_gen3.pgv3")
+    seed_pt_file = os.environ.get("SEED_PT_FILE", "v3/v3_gen3.pt")
+    human_data = Path(hf_hub_download(repo_id=REPO_ID, repo_type="dataset", filename=human_file))
+    cur_pgv3 = Path(hf_hub_download(repo_id=REPO_ID, repo_type="dataset", filename=seed_pgv3_file))
+    cur_pt = Path(hf_hub_download(repo_id=REPO_ID, repo_type="dataset", filename=seed_pt_file))
     gen5_pgvn = Path(hf_hub_download(repo_id=REPO_ID, repo_type="dataset", filename="v3/value_gen5.pgvn"))
 
     # 2. Build Rust release binaries on this 32-vCPU host
@@ -92,7 +95,7 @@ def main():
             "--parity-json", str(parity_json),
             "--epochs", str(epochs),
             "--batch-size", "1024",
-            "--lr", "8e-4" if gen >= 2 else "1e-3",
+            "--lr", "5e-4" if gen >= 4 else ("8e-4" if gen >= 2 else "1e-3"),
             "--seed", str(40 + gen),
         ])
 

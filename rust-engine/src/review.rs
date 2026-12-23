@@ -163,8 +163,24 @@ fn projected_win_probs(
     }
     if let Some(net) = v3 {
         let preds = net.predict_all_seats(g);
-        return (0..n)
-            .map(|i| round1((preds[i].win_prob as f64) * 100.0))
+        // Blend 0.85 * PGNetV3 + 0.15 * ValueTable softmax (matches MctsBot's vt_blend=0.15 for smooth calibration!)
+        let raw_vt = fallback.eval_all(g);
+        let max_vt = raw_vt[..n]
+            .iter()
+            .copied()
+            .fold(f64::NEG_INFINITY, f64::max);
+        let exps: Vec<f64> = raw_vt[..n]
+            .iter()
+            .map(|&v| ((v - max_vt) / 28.0).exp())
+            .collect();
+        let vt_sum: f64 = exps.iter().sum::<f64>().max(1e-9);
+        let blended: Vec<f64> = (0..n)
+            .map(|i| 0.85 * (preds[i].win_prob as f64) + 0.15 * (exps[i] / vt_sum))
+            .collect();
+        let bsum: f64 = blended.iter().sum::<f64>().max(1e-9);
+        return blended
+            .into_iter()
+            .map(|p| round1(100.0 * p / bsum))
             .collect();
     }
     if let Some(ev) = nn {
@@ -308,13 +324,19 @@ where
     let mut g = setup(num_players, options, seed);
     let log = data["log"].as_array().ok_or("state.log missing")?;
 
+    let total_moves: usize = log
+        .iter()
+        .filter(|e| e["type"].as_str() == Some("move"))
+        .count();
     let fallback_eval = ValueTableEvaluator::default();
     let mut timeline: Vec<TimelinePoint> = Vec::new();
     let mut last_timeline_key = (0u16, 255u8);
 
     // 1. Replay the entire game cleanly, collecting timeline points & grouping committed turns!
+    // Emit 1-based move-only indices (1..=total_moves) matching Power Grid viewer's `replay:to` / `replay:info.end`!
     let mut turns: Vec<LoggedTurn> = Vec::new();
     let mut i = 0usize;
+    let mut move_count = 0usize;
     while i < log.len() {
         let item = &log[i];
         if item["type"].as_str() != Some("move") {
@@ -324,9 +346,13 @@ where
         let seat = item["player"].as_u64().ok_or("log move missing player")? as u8;
         let mv_json = &item["move"];
         if mv_json["name"].as_str() == Some("ReopenPowering") {
+            move_count += 1;
             i += 1;
             continue;
         }
+
+        // 1-based move-only index for this turn's first move (1..=total_moves)
+        let start_move_index = (move_count + 1).min(total_moves.max(1));
 
         // Emit timeline point at start of each (round, phase)
         let tkey = (g.round, g.phase as u8);
@@ -338,7 +364,7 @@ where
         {
             last_timeline_key = tkey;
             timeline.push(TimelinePoint {
-                log_index: i,
+                log_index: start_move_index,
                 round: g.round,
                 actual: g.players.iter().map(|p| p.cities_count as f64).collect(),
                 projected: projected_win_probs(
@@ -350,7 +376,7 @@ where
             });
         }
 
-        let start_log_index = i;
+        let start_log_index = start_move_index;
         let start_round = g.round;
         let start_phase = g.phase;
         let state_before = g.clone();
@@ -383,6 +409,7 @@ where
             turn_moves_json.push(move_to_json(&g, &mv));
             turn_moves.push(mv.clone());
             apply_move(&mut g, mv, seat);
+            move_count += 1;
             i += 1;
 
             let auto_won_choose = is_choose && g.chosen_power_plant.is_none();
@@ -416,9 +443,9 @@ where
         });
     }
 
-    // Final timeline point at GameEnd
+    // Final timeline point at GameEnd (exact `replay:info.end` = total_moves!)
     timeline.push(TimelinePoint {
-        log_index: log.len(),
+        log_index: total_moves.max(1),
         round: g.round,
         actual: g.players.iter().map(|p| p.cities_powered as f64).collect(),
         projected: projected_win_probs(&g, nn_eval.as_ref(), v3_net.as_ref(), &fallback_eval),

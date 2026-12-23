@@ -225,8 +225,11 @@ def main():
             torch.from_numpy(weights[idx_np]).to(device),
         )
 
-    def compute_losses(val_out, pol_logits, cp, clen, yw, yp, yr, w):
-        l_win = F.binary_cross_entropy_with_logits(val_out[:, 0], yw, reduction="none")
+    def compute_losses(val_out, pol_logits, cp, clen, yw, yp, yr, w, smooth: float = 0.02):
+        # Slight label smoothing during training prevents overconfident/jittery win-prob spikes!
+        yw_target = yw * (1.0 - smooth) + smooth * 0.25 if smooth > 0.0 else yw
+        l_win = F.binary_cross_entropy_with_logits(val_out[:, 0], yw_target, reduction="none")
+        l_win_raw = F.binary_cross_entropy_with_logits(val_out[:, 0], yw, reduction="none")
         l_pow = F.smooth_l1_loss(val_out[:, 1], yp, reduction="none") * 0.15
         l_rank = F.binary_cross_entropy_with_logits(val_out[:, 2], yr, reduction="none") * 0.5
         # Masked policy cross-entropy against target distribution `cp`
@@ -236,9 +239,9 @@ def main():
         log_p = F.log_softmax(masked_logits, dim=-1)
         l_pol = -(cp * log_p.masked_fill(~cmask, 0.0)).sum(dim=-1)
         has_pol = (clen >= 2).float()
-        l_pol = l_pol * has_pol * 0.65
-        total = ((l_win + l_pow + l_rank + l_pol) * w).mean()
-        return total, l_win.mean(), (val_out[:, 1] - yp).abs().mean(), l_pol.sum() / has_pol.sum().clamp(min=1.0), masked_logits
+        l_pol_weighted = l_pol * has_pol * 0.70
+        total = ((l_win * 1.2 + l_pow + l_rank + l_pol_weighted) * w).mean()
+        return total, l_win_raw.mean(), (val_out[:, 1] - yp).abs().mean(), l_pol.sum(), has_pol.sum(), masked_logits
 
     best_val = float("inf")
     best_state = None
@@ -252,7 +255,7 @@ def main():
             b = train_idx[i : i + args.batch_size]
             b_me, b_mkt, b_ml, b_opp, b_ol, b_c, b_cp, b_cl, b_yw, b_yp, b_yr, b_w = make_batch(b)
             vo, pl = model(b_me, b_mkt, b_ml, b_opp, b_ol, b_c)
-            loss, _, _, _, _ = compute_losses(vo, pl, b_cp, b_cl, b_yw, b_yp, b_yr, b_w)
+            loss, _, _, _, _, _ = compute_losses(vo, pl, b_cp, b_cl, b_yw, b_yp, b_yr, b_w, smooth=0.02)
             opt.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
@@ -261,40 +264,82 @@ def main():
             nb += 1
         sched.step()
 
-        # Validation
+        # Validation (unsmoothed BCE + Brier + Policy CE/Top1 on policy-bearing samples only!)
         model.eval()
-        v_bce_sum = v_pow_sum = v_pol_sum = v_top1_sum = 0.0
+        v_bce_sum = v_brier_sum = v_pow_sum = v_pol_sum = v_top1_sum = 0.0
         v_cnt = 0
+        v_pol_cnt = 0.0
         with torch.no_grad():
             for i in range(0, len(val_idx), 2048):
                 b = val_idx[i : i + 2048]
                 b_me, b_mkt, b_ml, b_opp, b_ol, b_c, b_cp, b_cl, b_yw, b_yp, b_yr, b_w = make_batch(b)
                 vo, pl = model(b_me, b_mkt, b_ml, b_opp, b_ol, b_c)
-                _, lbce, lpow, lpol, mlog = compute_losses(vo, pl, b_cp, b_cl, b_yw, b_yp, b_yr, b_w)
-                top1 = (mlog.argmax(dim=-1) == b_cp.argmax(dim=-1)).float().mean()
+                _, lbce, lpow, lpol_sum, has_pol_cnt, mlog = compute_losses(
+                    vo, pl, b_cp, b_cl, b_yw, b_yp, b_yr, b_w, smooth=0.0
+                )
+                prob = torch.sigmoid(vo[:, 0])
+                brier = ((prob - b_yw) ** 2).mean()
+                has_mask = b_cl >= 2
                 bs = len(b)
                 v_bce_sum += lbce.item() * bs
+                v_brier_sum += brier.item() * bs
                 v_pow_sum += lpow.item() * bs
-                v_pol_sum += lpol.item() * bs
-                v_top1_sum += top1.item() * bs
+                v_pol_sum += lpol_sum.item()
+                if has_mask.any():
+                    v_top1_sum += (mlog[has_mask].argmax(dim=-1) == b_cp[has_mask].argmax(dim=-1)).float().sum().item()
+                v_pol_cnt += has_pol_cnt.item()
                 v_cnt += bs
         v_bce = v_bce_sum / v_cnt
+        v_brier = v_brier_sum / v_cnt
         v_pow = v_pow_sum / v_cnt
-        v_pol = v_pol_sum / v_cnt
-        v_top1 = v_top1_sum / v_cnt
-        v_score = v_bce + 0.15 * v_pow + v_pol
+        v_pol = v_pol_sum / max(1.0, v_pol_cnt)
+        v_top1 = v_top1_sum / max(1.0, v_pol_cnt)
+        # Prioritize well-calibrated Value Head + accurate Policy Head
+        v_score = 1.5 * v_bce + 0.08 * v_pow + 0.8 * v_pol
         if v_score < best_val:
             best_val = v_score
             best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
         if epoch == 1 or epoch % 2 == 0 or epoch == args.epochs:
             print(
                 f"epoch {epoch:2d}/{args.epochs}: train={t_loss/nb:.4f} | "
-                f"val_bce={v_bce:.4f} pow_MAE={v_pow:.2f} pol_ce={v_pol:.4f} pol_top1={v_top1*100:.1f}%",
+                f"val_bce={v_bce:.4f} brier={v_brier:.4f} pow_MAE={v_pow:.2f} pol_ce={v_pol:.4f} pol_top1={v_top1*100:.1f}%",
                 flush=True,
             )
 
     model.load_state_dict(best_state)
     model.eval()
+
+    # Post-hoc temperature scaling on validation set: eliminates overconfident/jittery win-prob spikes!
+    val_logits_list, val_yw_list = [], []
+    with torch.no_grad():
+        for i in range(0, len(val_idx), 2048):
+            b = val_idx[i : i + 2048]
+            b_me, b_mkt, b_ml, b_opp, b_ol, b_c, _, _, b_yw, _, _, _ = make_batch(b)
+            vo, _ = model(b_me, b_mkt, b_ml, b_opp, b_ol, b_c)
+            val_logits_list.append(vo[:, 0].cpu())
+            val_yw_list.append(b_yw.cpu())
+    all_logits = torch.cat(val_logits_list)
+    all_yw = torch.cat(val_yw_list)
+    best_T = 1.0
+    best_cal_bce = F.binary_cross_entropy_with_logits(all_logits, all_yw).item()
+    for t_cand in np.linspace(0.7, 3.5, 57):
+        bce_t = F.binary_cross_entropy_with_logits(all_logits / float(t_cand), all_yw).item()
+        if bce_t < best_cal_bce:
+            best_cal_bce = bce_t
+            best_T = float(t_cand)
+    raw_brier = ((torch.sigmoid(all_logits) - all_yw) ** 2).mean().item()
+    cal_brier = ((torch.sigmoid(all_logits / best_T) - all_yw) ** 2).mean().item()
+    if abs(best_T - 1.0) > 0.02:
+        with torch.no_grad():
+            model.val_head.weight[0] /= best_T
+            model.val_head.bias[0] /= best_T
+        best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+    print(
+        f"Temperature calibration: T={best_T:.2f} | val_bce {F.binary_cross_entropy_with_logits(all_logits, all_yw).item():.4f}->{best_cal_bce:.4f} | "
+        f"brier {raw_brier:.4f}->{cal_brier:.4f}",
+        flush=True,
+    )
+
     out_path = Path(args.out)
     export_pgv3(model, mean, inv_std, out_path)
     if args.save_pt:

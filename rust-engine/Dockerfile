@@ -17,7 +17,7 @@ COPY --from=builder --chmod=0555 /build/target/release/pg_server /app/pg_server
 COPY --chmod=0444 model.bin /app/model.bin
 USER 65534:65534
 ARG MODEL_ENV=PG_V3_MODEL_PATH
-ARG MODEL_VERSION=pg-rust-v3-gen3
+ARG MODEL_VERSION=pg-rust-v3-gen4
 ENV BIND_HOST=0.0.0.0 PORT=8080 PG_MODEL_VERSION=${MODEL_VERSION}
 ENV PG_V3_MODEL_PATH=/app/model.bin
 EXPOSE 8080

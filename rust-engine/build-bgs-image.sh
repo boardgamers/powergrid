@@ -5,9 +5,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-MODEL="${MODEL:-runs/v3_gen3.pgv3}"
+MODEL="${MODEL:-runs/v3_gen4.pgv3}"
 IMAGE="${IMAGE:-cr.hf.co/boardgamers/powergrid:latest}"
-MODEL_VERSION="${MODEL_VERSION:-pg-rust-v3-gen3}"
+MODEL_VERSION="${MODEL_VERSION:-pg-rust-v3-gen4}"
 
 if [[ ! -f "$MODEL" ]]; then
     echo "Missing private model file: $MODEL" >&2

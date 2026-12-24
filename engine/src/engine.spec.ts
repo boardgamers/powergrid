@@ -1386,6 +1386,30 @@ describe('Engine', () => {
         expect(G.players[buyer].skipAuction, 'buyer done after a normal buy').to.be.true;
     });
 
+    it('should not mistake an ordinary Deck 1 plant numbered 1 for a Manhattan discount purchase', () => {
+        let G = setup(
+            2,
+            { map: 'Manhattan', variant: 'recharged', powerPlantDeck: 'deck1', randomizeMap: false },
+            'manhattan-ordinary-plant-one'
+        );
+        G.round = 2;
+        G.plantDiscountActive = false;
+        G.actualMarket[0] = getPowerPlant(1, 'Manhattan', 'deck1');
+        const buyer = G.currentPlayers[0];
+        const other = G.players.find((player) => player.id !== buyer)!.id;
+        G.players.forEach((player) => (player.money = 100));
+        G.players[buyer].availableMoves = availableMoves(G, G.players[buyer]);
+
+        G = move(G, { name: MoveName.ChoosePowerPlant, data: 1 } as Move, buyer);
+        expect(G.minimunBid).to.equal(1);
+        G = move(G, { name: MoveName.Bid, data: 1 } as Move, buyer);
+        G = move(G, { name: MoveName.Pass, data: true } as Move, other);
+
+        expect(G.players[buyer].powerPlants.map((plant) => plant.number)).to.include(1);
+        expect(G.discountBonusPlayer, 'ordinary plant 1 grants no bonus').to.be.undefined;
+        expect(G.players[buyer].skipAuction, 'buyer done after ordinary buy').to.be.true;
+    });
+
     it('should not grow the Manhattan market when a discount-bonus buy forces a discard', () => {
         let G = setup(2, { map: 'Manhattan', variant: 'recharged', randomizeMap: false }, 'manhattan-overcap-bonus');
         // Put player 0 at the 2P plant cap (4) with high plants that are NOT in the

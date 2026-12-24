@@ -310,6 +310,11 @@ export interface GameState {
     paymentTable: number[];
     minimunBid: number;
     plantDiscountActive: boolean;
+    /** Server-derived state for the current nomination; never accepted from a move payload. */
+    auctionUsedPlantDiscount?: boolean;
+    /** Values to restore if every bidder drops before this nomination completes. */
+    auctionPreviousPlantDiscountActive?: boolean;
+    auctionPreviousCard39Bought?: boolean;
     discountBonusPlayer?: number; // Manhattan: id of the player who bought the discounted plant and may purchase one more this phase.
     pendingMarketRefill?: boolean; // A purchase is owed its replacement plant. Set in endAuction, consumed by whichever path finishes the purchase (#67).
     discardSmallestPlant: boolean; // For Benelux map, there are times when we remove the smallest plant.

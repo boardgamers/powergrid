@@ -156,10 +156,9 @@ export function planMove(previous: RoundPlan, input: Move): RoundPlan {
         G.chosenPowerPlant = G.actualMarket.find((p) => p.number === move.data)!;
         G.auctioningPlayer = plan.seat;
         G.currentBid = undefined;
-        G.minimunBid =
-            G.options.variant === 'recharged' && G.plantDiscountActive && G.actualMarket[0].number === move.data
-                ? 1
-                : Number(move.data);
+        G.auctionUsedPlantDiscount =
+            G.options.variant === 'recharged' && G.plantDiscountActive && G.actualMarket[0].number === move.data;
+        G.minimunBid = G.auctionUsedPlantDiscount ? 1 : Number(move.data);
     } else if (phase === Phase.Auction && move.name === MoveName.Bid) {
         // The entered bid is an assumed winning price, never a real bid.
         endAuction(G, player, Number(move.data));

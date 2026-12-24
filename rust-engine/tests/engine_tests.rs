@@ -70,6 +70,309 @@ fn all_28_maps_play_to_completion_in_both_variants_and_modes() {
 }
 
 #[test]
+fn fast_auction_ignores_dropped_bids_and_cancels_without_eligible_bidders() {
+    let mut g = setup(
+        3,
+        GameOptions {
+            map: Some(MapId::Germany),
+            fast_bid: true,
+            ..Default::default()
+        },
+        "fast-auction-drops",
+    );
+    g.round = 2;
+
+    let auctioneer = g.current_players[0];
+    let plant = match available_moves(&g, auctioneer)
+        .into_iter()
+        .find(|m| matches!(m, Move::ChoosePowerPlant(_)))
+        .unwrap()
+    {
+        Move::ChoosePowerPlant(number) => number,
+        _ => unreachable!(),
+    };
+    apply_move(&mut g, Move::ChoosePowerPlant(plant), auctioneer);
+    let minimum_bid = g.minimum_bid;
+    apply_move(&mut g, Move::Bid(minimum_bid), auctioneer);
+
+    let high_bidder = g.current_players[0];
+    apply_move(&mut g, Move::Bid(50), high_bidder);
+    g.players[high_bidder as usize].is_dropped = true;
+    let final_bidder = g.current_players[0];
+    apply_move(&mut g, Move::Pass, final_bidder);
+
+    assert!(
+        g.players[auctioneer as usize]
+            .power_plants
+            .iter()
+            .any(|p| p.number_x10 == plant)
+    );
+    assert_eq!(
+        g.players[auctioneer as usize].money,
+        50 - minimum_bid as i32
+    );
+    assert_eq!(g.players[high_bidder as usize].money, 50);
+    assert!(g.players.iter().all(|p| p.bid == 0));
+
+    let mut g = setup(
+        3,
+        GameOptions {
+            map: Some(MapId::Germany),
+            fast_bid: true,
+            ..Default::default()
+        },
+        "fast-auction-no-eligible-bidders",
+    );
+    g.round = 2;
+    let auctioneer = g.current_players[0];
+    let plant = match available_moves(&g, auctioneer)
+        .into_iter()
+        .find(|m| matches!(m, Move::ChoosePowerPlant(_)))
+        .unwrap()
+    {
+        Move::ChoosePowerPlant(number) => number,
+        _ => unreachable!(),
+    };
+    apply_move(&mut g, Move::ChoosePowerPlant(plant), auctioneer);
+    let market = g.actual_market.clone();
+    let final_bidder = g
+        .current_players
+        .iter()
+        .copied()
+        .find(|&seat| seat != auctioneer)
+        .unwrap();
+    let remaining = (0..3)
+        .find(|&seat| seat != auctioneer && seat != final_bidder)
+        .unwrap();
+    apply_move(&mut g, Move::Pass, remaining);
+    g.players[auctioneer as usize].is_dropped = true;
+    g.players[final_bidder as usize].is_dropped = true;
+    g.current_players.retain(|&seat| seat == final_bidder);
+    apply_move(&mut g, Move::Pass, final_bidder);
+
+    assert_eq!(g.chosen_power_plant, None);
+    assert_eq!(g.current_bid, None);
+    assert_eq!(g.auctioning_player, None);
+    assert_eq!(g.actual_market, market);
+    assert!(g.players.iter().all(|p| p.bid == 0));
+    assert_eq!(g.players[remaining as usize].is_dropped, false);
+}
+
+#[test]
+fn fast_auction_dropped_bid_does_not_change_second_price_scan() {
+    fn resolve(dropped_bid: u16) -> pg_engine::state::GameState {
+        let mut g = setup(
+            4,
+            GameOptions {
+                map: Some(MapId::Germany),
+                fast_bid: true,
+                ..Default::default()
+            },
+            "fast-auction-second-price-scan",
+        );
+        g.round = 2;
+        let auctioneer = g.current_players[0];
+        let plant = match available_moves(&g, auctioneer)
+            .into_iter()
+            .find(|m| matches!(m, Move::ChoosePowerPlant(_)))
+            .unwrap()
+        {
+            Move::ChoosePowerPlant(number) => number,
+            _ => unreachable!(),
+        };
+        apply_move(&mut g, Move::ChoosePowerPlant(plant), auctioneer);
+        for (seat, bid) in [(auctioneer, 3), (1, 15), (2, 10)] {
+            apply_move(&mut g, Move::Bid(bid), seat);
+        }
+        g.players[1].is_dropped = true;
+        g.players[1].bid = dropped_bid;
+        let final_bidder = g.current_players[0];
+        apply_move(&mut g, Move::Pass, final_bidder);
+        g
+    }
+
+    let with_dropped_bid = resolve(10);
+    let without_dropped_bid = resolve(0);
+    assert_eq!(with_dropped_bid.players[2].money, 46);
+    assert_eq!(without_dropped_bid.players[2].money, 46);
+}
+
+#[test]
+fn cancelled_nomination_restores_prior_flags_and_live_json_snapshots() {
+    let mut g = setup(
+        3,
+        GameOptions {
+            map: Some(MapId::Germany),
+            variant: Variant::Recharged,
+            fast_bid: true,
+            ..Default::default()
+        },
+        "cancel-prior-flags",
+    );
+    g.card39_bought = true;
+    let auctioneer = g.current_players[0];
+    let plant = match available_moves(&g, auctioneer)
+        .into_iter()
+        .find(|m| matches!(m, Move::ChoosePowerPlant(_)))
+        .unwrap()
+    {
+        Move::ChoosePowerPlant(number) => number,
+        _ => unreachable!(),
+    };
+    apply_move(&mut g, Move::ChoosePowerPlant(plant), auctioneer);
+    assert_eq!(g.auction_previous_card39_bought, true);
+    assert_eq!(g.auction_used_plant_discount, true);
+    assert_eq!(g.plant_discount_active, false);
+
+    let other: Vec<u8> = g
+        .current_players
+        .iter()
+        .copied()
+        .filter(|&seat| seat != auctioneer)
+        .collect();
+    for &seat in &other[..other.len() - 1] {
+        apply_move(&mut g, Move::Pass, seat);
+    }
+    let final_bidder = other[other.len() - 1];
+    g.players[auctioneer as usize].is_dropped = true;
+    g.players[final_bidder as usize].is_dropped = true;
+    g.current_players.retain(|&seat| seat == final_bidder);
+    let market = g.actual_market.clone();
+    apply_move(&mut g, Move::Pass, final_bidder);
+
+    assert_eq!(g.card39_bought, true);
+    assert_eq!(g.plant_discount_active, true);
+    assert_eq!(g.actual_market, market);
+    assert_eq!(g.chosen_power_plant, None);
+
+    let live: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/live-auction.json")).unwrap();
+    let mut rng = 1;
+    let loaded = pg_engine::live_state::from_live_state_json(&live, 0, &mut rng).unwrap();
+    assert_eq!(loaded.auction_used_plant_discount, true);
+    assert_eq!(loaded.auction_previous_plant_discount_active, true);
+    assert_eq!(loaded.auction_previous_card39_bought, true);
+    assert_eq!(loaded.plant_discount_active, false);
+    assert_eq!(loaded.card39_bought, true);
+}
+
+#[test]
+fn legacy_live_json_recovers_manhattan_discount_without_snapshots() {
+    let live: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/legacy-live-manhattan.json")).unwrap();
+    let mut rng = 1;
+    let mut g = pg_engine::live_state::from_live_state_json(&live, 0, &mut rng).unwrap();
+    assert_eq!(g.auction_used_plant_discount, true);
+    assert_eq!(g.auction_previous_plant_discount_active, true);
+
+    let buyer = g.auctioning_player.unwrap();
+    let other = (0..2).find(|&seat| seat != buyer).unwrap();
+    let minimum_bid = g.minimum_bid;
+    apply_move(&mut g, Move::Bid(minimum_bid), buyer);
+    apply_move(&mut g, Move::Pass, other);
+    assert_eq!(g.discount_bonus_player, Some(buyer));
+    assert_eq!(g.players[buyer as usize].skip_auction, false);
+}
+
+#[test]
+fn legacy_live_json_preserves_unused_discount_on_cancellation() {
+    let live: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/legacy-unused-discount.json")).unwrap();
+    let mut rng = 1;
+    let mut g = pg_engine::live_state::from_live_state_json(&live, 0, &mut rng).unwrap();
+    assert_eq!(g.auction_used_plant_discount, false);
+    assert_eq!(g.auction_previous_plant_discount_active, true);
+    assert_eq!(g.plant_discount_active, true);
+
+    let auctioneer = g.auctioning_player.unwrap();
+    let other: Vec<u8> = g
+        .current_players
+        .iter()
+        .copied()
+        .filter(|&seat| seat != auctioneer)
+        .collect();
+    for &seat in &other[..other.len() - 1] {
+        apply_move(&mut g, Move::Pass, seat);
+    }
+    let final_bidder = other[other.len() - 1];
+    g.players[auctioneer as usize].is_dropped = true;
+    g.players[final_bidder as usize].is_dropped = true;
+    g.current_players.retain(|&seat| seat == final_bidder);
+    apply_move(&mut g, Move::Pass, final_bidder);
+    assert_eq!(g.plant_discount_active, true);
+}
+
+#[test]
+fn legacy_live_json_keeps_phase_out_when_nominator_drops_then_other_wins() {
+    let live: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/legacy-nominator-drop-win.json")).unwrap();
+    let mut rng = 1;
+    let mut g = pg_engine::live_state::from_live_state_json(&live, 0, &mut rng).unwrap();
+    assert_eq!(g.auction_previous_card39_bought, true);
+    assert_eq!(g.card39_bought, true);
+
+    let auctioneer = g.auctioning_player.unwrap();
+    let other: Vec<u8> = g
+        .current_players
+        .iter()
+        .copied()
+        .filter(|&seat| seat != auctioneer)
+        .collect();
+    for &seat in &other[..other.len() - 1] {
+        apply_move(&mut g, Move::Pass, seat);
+    }
+    let final_bidder = other[other.len() - 1];
+    g.players[auctioneer as usize].is_dropped = true;
+    g.players[final_bidder as usize].is_dropped = true;
+    g.current_players.retain(|&seat| seat == final_bidder);
+    apply_move(&mut g, Move::Pass, final_bidder);
+    assert_eq!(g.card39_bought, true);
+}
+
+#[test]
+fn ordinary_deck1_plant_one_does_not_grant_manhattan_discount_bonus() {
+    use pg_engine::deck::plant_catalogue;
+
+    let mut g = setup(
+        2,
+        GameOptions {
+            map: Some(MapId::Manhattan),
+            variant: Variant::Recharged,
+            fast_bid: true,
+            power_plant_deck: Some(DeckMode::Deck1),
+            ..Default::default()
+        },
+        "manhattan-ordinary-plant-one",
+    );
+    g.round = 2;
+    g.plant_discount_active = false;
+    g.actual_market[0] = plant_catalogue(MapId::Manhattan, DeckMode::Deck1)
+        .into_iter()
+        .find(|plant| plant.number_x10 == 10)
+        .unwrap();
+    let buyer = g.current_players[0];
+    let other = (0..2).find(|&seat| seat != buyer).unwrap();
+    for player in &mut g.players {
+        player.money = 100;
+    }
+
+    apply_move(&mut g, Move::ChoosePowerPlant(10), buyer);
+    assert_eq!(g.minimum_bid, 1);
+    assert_eq!(g.auction_used_plant_discount, false);
+    apply_move(&mut g, Move::Bid(1), buyer);
+    apply_move(&mut g, Move::Pass, other);
+
+    assert!(
+        g.players[buyer as usize]
+            .power_plants
+            .iter()
+            .any(|plant| plant.number_x10 == 10)
+    );
+    assert_eq!(g.discount_bonus_player, None);
+    assert_eq!(g.players[buyer as usize].skip_auction, true);
+}
+
+#[test]
 fn choose_regions_and_choose_colors_flow() {
     let mut g = setup(
         4,
@@ -316,7 +619,14 @@ fn pgv3_binary_roundtrip_and_mcts_legal_move() {
         bytes.extend_from_slice(&0.01f32.to_le_bytes());
     }
     let net = Arc::new(PGNetV3::from_bytes(&bytes).expect("valid synthetic PGV3"));
-    let g = setup(4, GameOptions { fast_bid: true, ..Default::default() }, "v3-unit");
+    let g = setup(
+        4,
+        GameOptions {
+            fast_bid: true,
+            ..Default::default()
+        },
+        "v3-unit",
+    );
     let preds = net.predict_all_seats(&g);
     let wp_sum: f32 = (0..4).map(|i| preds[i].win_prob).sum();
     assert!((wp_sum - 1.0).abs() < 1e-4);

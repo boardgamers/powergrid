@@ -128,6 +128,19 @@ describe('current-round planning and premoves', () => {
         expect(openingPlan.state.players[0].availableMoves!.Pass).to.deep.equal([true]);
         expect(planMove(openingPlan, pass).state.phase).to.equal(Phase.Resources);
     });
+    it('preserves the Manhattan discount bonus when planning a discounted purchase', () => {
+        const G = setup(2, { map: 'Manhattan', variant: 'recharged' }, 'planning-manhattan-discount');
+        const buyer = G.currentPlayers[0];
+        const plant = G.actualMarket[0].number;
+        let plan = startRoundPlan(G, buyer);
+        plan = planMove(plan, { name: MoveName.ChoosePowerPlant, data: plant });
+        expect(plan.state.auctionUsedPlantDiscount).to.equal(true);
+        plan = planMove(plan, { name: MoveName.Bid, data: 1 });
+
+        expect(plan.state.discountBonusPlayer).to.equal(buyer);
+        expect(plan.state.players[buyer].skipAuction).to.equal(false);
+    });
+
     it('queues privately off turn, executes each phase, and credits increments only when executed', async () => {
         const G = position(),
             phases = fullPlan(G),

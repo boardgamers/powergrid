@@ -4,7 +4,8 @@ import 'mocha';
 import seedrandom from 'seedrandom';
 import * as wrapper from '../wrapper';
 import { bidRevision, canReopenPowering } from './choice-revisions';
-import { setup } from './engine';
+import { getPowerPlant, move, setup } from './engine';
+import { availableMoves } from './available-moves';
 import { GameState, Phase, playerTimeUsed, PowerPlantType, ResourceType } from './gamestate';
 import { Move, MoveName } from './move';
 
@@ -714,6 +715,335 @@ describe('wrapper (tentative turns)', () => {
         expect(result.players[dropped].isDropped).to.be.true;
         expect(result.currentPlayers).to.not.include(dropped);
         expect(result.players[result.currentPlayers[0]].availableMoves).to.not.be.null;
+    });
+
+    function fastBidAuction(seed: string): GameState {
+        const G = setup(3, { map: 'Germany', fastBid: true }, seed);
+        G.round = 2;
+        G.players.forEach((player) => (player.powerPlants = [getPowerPlant(4)]));
+        G.currentPlayers.forEach((seat) => (G.players[seat].availableMoves = availableMoves(G, G.players[seat])));
+        return G;
+    }
+
+    function nominate(G: GameState): { auctioneer: number; plant: number } {
+        const auctioneer = G.currentPlayers[0];
+        const plant = G.players[auctioneer].availableMoves![MoveName.ChoosePowerPlant]![0];
+        return { auctioneer, plant };
+    }
+
+    it('cancels a fast-bid nomination when its last current bidder drops', async () => {
+        let G = fastBidAuction('drop-last-fast-bidder');
+        const { auctioneer, plant } = nominate(G);
+        G = move(G, { name: MoveName.ChoosePowerPlant, data: plant }, auctioneer);
+        const market = G.actualMarket.map((powerPlant) => powerPlant.number);
+        const lastBidder = G.currentPlayers.find((seat) => seat !== auctioneer)!;
+        const remainingBidder = G.players.find((player) => player.id !== lastBidder && player.id !== auctioneer)!.id;
+        G = move(G, pass, remainingBidder);
+        G.players[auctioneer].isDropped = true;
+        G.log.push({ type: 'event', event: `Player ${auctioneer} was dropped` });
+        G.players[remainingBidder].skipAuction = false;
+        G = await wrapper.dropPlayer(G, lastBidder);
+
+        expect(G.phase).to.equal(Phase.Auction);
+        expect(G.chosenPowerPlant).to.equal(undefined);
+        expect(G.currentBid).to.equal(undefined);
+        expect(G.auctioningPlayer).to.equal(undefined);
+        expect(G.actualMarket.map((powerPlant) => powerPlant.number)).to.deep.equal(market);
+        expect(G.players.every((player) => player.bid === 0)).to.equal(true);
+        expect(G.players.every((player) => player.powerPlants.length === 1)).to.equal(true);
+        expect(G.hiddenLog).to.deep.equal([]);
+        expect(G.currentPlayers).to.deep.equal([remainingBidder]);
+        expect(G.players[remainingBidder].availableMoves![MoveName.ChoosePowerPlant]).to.include(plant);
+        expect(wrapper.toSave(G)).to.equal(G);
+    });
+
+    it('does not consume the Recharged discount when its nomination is cancelled', async () => {
+        let G = setup(3, { map: 'Germany', variant: 'recharged', fastBid: true }, 'cancel-discount');
+        const auctioneer = G.currentPlayers[0];
+        const plant = G.actualMarket[0].number;
+        const market = G.actualMarket.map((powerPlant) => powerPlant.number);
+        G.currentPlayers.forEach((seat) => (G.players[seat].availableMoves = availableMoves(G, G.players[seat])));
+        G = move(G, { name: MoveName.ChoosePowerPlant, data: plant }, auctioneer);
+        expect(G.minimunBid).to.equal(1);
+        expect(G.card39Bought).to.equal(false);
+        expect(G.plantDiscountActive).to.equal(false);
+        const otherBidders = G.currentPlayers.filter((seat) => seat !== auctioneer);
+        const finalBidder = otherBidders[otherBidders.length - 1];
+        for (const seat of otherBidders.slice(0, -1)) G = move(G, pass, seat);
+        G = await wrapper.dropPlayer(G, auctioneer);
+        G = await wrapper.dropPlayer(G, finalBidder);
+
+        expect(G.card39Bought).to.equal(false);
+        expect(G.plantDiscountActive).to.equal(true);
+        expect(G.actualMarket.map((powerPlant) => powerPlant.number)).to.deep.equal(market);
+        expect(G.chosenPowerPlant).to.equal(undefined);
+        const replayed = wrapper.replay(cloneDeep(G));
+        expect(replayed.log).to.deep.equal(G.log);
+        expect(replayed.players.map((player) => player.isDropped)).to.deep.equal(
+            G.players.map((player) => player.isDropped)
+        );
+        expect(replayed.plantDiscountActive).to.equal(G.plantDiscountActive);
+        expect(replayed.card39Bought).to.equal(G.card39Bought);
+        expect(replayed.actualMarket).to.deep.equal(G.actualMarket);
+        expect(replayed.currentPlayers).to.deep.equal(G.currentPlayers);
+    });
+
+    it('ignores a client-forged discount marker on an ordinary plant', async () => {
+        let G = await wrapper.init(
+            2,
+            [],
+            { map: 'Manhattan', variant: 'recharged', powerPlantDeck: 'deck1', fastBid: true },
+            'forged-discount-marker'
+        );
+        G.round = 2;
+        G.plantDiscountActive = false;
+        G.actualMarket[0] = getPowerPlant(1, 'Manhattan', 'deck1');
+        const buyer = G.currentPlayers[0];
+        const other = G.players.find((player) => player.id !== buyer)!.id;
+        G.players.forEach((player) => (player.money = 100));
+        G.players[buyer].availableMoves = availableMoves(G, G.players[buyer]);
+
+        G = await wrapper.move(G, { name: MoveName.ChoosePowerPlant, data: 1, usedPlantDiscount: true } as Move, buyer);
+        expect(G.auctionUsedPlantDiscount).to.equal(false);
+        G = await wrapper.move(G, { name: MoveName.Bid, data: 1 }, buyer);
+        G = await wrapper.move(G, pass, other);
+
+        expect(G.discountBonusPlayer).to.equal(undefined);
+        expect(G.players[buyer].skipAuction).to.equal(true);
+    });
+
+    it('restores a previously earned phase-out flag when a later nomination is cancelled', async () => {
+        let G = fastBidAuction('cancel-existing-phase-out');
+        G.card39Bought = true;
+        const auctioneer = G.currentPlayers[0];
+        const plant = G.actualMarket[0].number;
+        G.currentPlayers.forEach((seat) => (G.players[seat].availableMoves = availableMoves(G, G.players[seat])));
+        G = move(G, { name: MoveName.ChoosePowerPlant, data: plant }, auctioneer);
+        const otherBidders = G.currentPlayers.filter((seat) => seat !== auctioneer);
+        const finalBidder = otherBidders[otherBidders.length - 1];
+        for (const seat of otherBidders.slice(0, -1)) G = move(G, pass, seat);
+        G.players[auctioneer].isDropped = true;
+        G.log.push({ type: 'event', event: `Player ${auctioneer} was dropped` });
+        G = await wrapper.dropPlayer(G, finalBidder);
+
+        expect(G.card39Bought).to.equal(true);
+        expect(G.chosenPowerPlant).to.equal(undefined);
+    });
+
+    it('preserves a legacy phase-out flag earned from a different plant when snapshots are absent', async () => {
+        let G = fastBidAuction('legacy-other-phase-out');
+        G.options.powerPlantDeck = 'shuffled';
+        G.card39Bought = true;
+        G.log.push(
+            { type: 'move', player: 0, move: { name: MoveName.ChoosePowerPlant, data: 39 }, simple: '', pretty: '' },
+            { type: 'event', event: 'Earlier player wins the bid and pays 39.' }
+        );
+        const auctioneer = G.currentPlayers[0];
+        const plant = G.actualMarket[0].number;
+        G.currentPlayers.forEach((seat) => (G.players[seat].availableMoves = availableMoves(G, G.players[seat])));
+        G = move(G, { name: MoveName.ChoosePowerPlant, data: plant }, auctioneer);
+        delete G.auctionPreviousCard39Bought;
+        delete G.auctionPreviousPlantDiscountActive;
+        delete G.auctionUsedPlantDiscount;
+        const otherBidders = G.currentPlayers.filter((seat) => seat !== auctioneer);
+        const finalBidder = otherBidders[otherBidders.length - 1];
+        for (const seat of otherBidders.slice(0, -1)) G = move(G, pass, seat);
+        G.players[auctioneer].isDropped = true;
+        G.log.push({ type: 'event', event: `Player ${auctioneer} was dropped` });
+        G = await wrapper.dropPlayer(G, finalBidder);
+
+        expect(G.card39Bought).to.equal(true);
+    });
+
+    it('keeps phase-out history when another bidder drops before the remaining bidder wins', async () => {
+        let G = fastBidAuction('legacy-drop-then-win');
+        G.options.powerPlantDeck = 'shuffled';
+        G.log.push(
+            { type: 'move', player: 0, move: { name: MoveName.ChoosePowerPlant, data: 39 }, simple: '', pretty: '' },
+            { type: 'event', event: 'Player 1 was dropped' },
+            { type: 'event', event: 'Remaining player wins the bid and pays 39.' }
+        );
+        G.card39Bought = true;
+        const auctioneer = G.currentPlayers[0];
+        const plant = G.actualMarket[0].number;
+        G.currentPlayers.forEach((seat) => (G.players[seat].availableMoves = availableMoves(G, G.players[seat])));
+        G = move(G, { name: MoveName.ChoosePowerPlant, data: plant }, auctioneer);
+        delete G.auctionPreviousCard39Bought;
+        delete G.auctionPreviousPlantDiscountActive;
+        delete G.auctionUsedPlantDiscount;
+        const otherBidders = G.currentPlayers.filter((seat) => seat !== auctioneer);
+        const finalBidder = otherBidders[otherBidders.length - 1];
+        for (const seat of otherBidders.slice(0, -1)) G = move(G, pass, seat);
+        G.players[auctioneer].isDropped = true;
+        G.log.push({ type: 'event', event: `Player ${auctioneer} was dropped` });
+        G = await wrapper.dropPlayer(G, finalBidder);
+
+        expect(G.card39Bought).to.equal(true);
+    });
+
+    it('keeps a phase-out purchase when the nominator drops but another bidder wins', async () => {
+        let G = fastBidAuction('legacy-nominator-drop-then-win');
+        G.options.powerPlantDeck = 'shuffled';
+        G.log.push(
+            { type: 'move', player: 0, move: { name: MoveName.ChoosePowerPlant, data: 39 }, simple: '', pretty: '' },
+            { type: 'event', event: 'Player 0 was dropped' },
+            { type: 'event', event: 'Remaining player wins the bid and pays 39.' }
+        );
+        G.card39Bought = true;
+        const auctioneer = G.currentPlayers[0];
+        const plant = G.actualMarket[0].number;
+        G.currentPlayers.forEach((seat) => (G.players[seat].availableMoves = availableMoves(G, G.players[seat])));
+        G = move(G, { name: MoveName.ChoosePowerPlant, data: plant }, auctioneer);
+        delete G.auctionPreviousCard39Bought;
+        delete G.auctionPreviousPlantDiscountActive;
+        delete G.auctionUsedPlantDiscount;
+        const otherBidders = G.currentPlayers.filter((seat) => seat !== auctioneer);
+        const finalBidder = otherBidders[otherBidders.length - 1];
+        for (const seat of otherBidders.slice(0, -1)) G = move(G, pass, seat);
+        G.players[auctioneer].isDropped = true;
+        G.log.push({ type: 'event', event: `Player ${auctioneer} was dropped` });
+        G = await wrapper.dropPlayer(G, finalBidder);
+
+        expect(G.card39Bought).to.equal(true);
+    });
+
+    it('replays a legacy mid-auction save with its nomination-time discount consumed', () => {
+        const G = setup(3, { map: 'Germany', variant: 'recharged', fastBid: true }, 'legacy-mid-auction');
+        const auctioneer = G.currentPlayers[0];
+        const plant = G.actualMarket[0].number;
+        G.currentPlayers.forEach((seat) => (G.players[seat].availableMoves = availableMoves(G, G.players[seat])));
+        const nominated = move(G, { name: MoveName.ChoosePowerPlant, data: plant }, auctioneer);
+
+        // powergrid-engine 2.0.43 consumed the discount at nomination time. Saves
+        // written then must reconstruct the same state, not reactivate the discount.
+        expect(nominated.plantDiscountActive).to.equal(false);
+        expect(nominated.log[nominated.log.length - 1]).to.include({ type: 'move', player: auctioneer });
+        const replayed = wrapper.replay(cloneDeep(nominated));
+        expect(replayed.plantDiscountActive).to.equal(false);
+        expect(replayed.minimunBid).to.equal(1);
+        expect(replayed.chosenPowerPlant).to.deep.equal(nominated.chosenPowerPlant);
+        expect(replayed.log).to.deep.equal(nominated.log);
+    });
+
+    it('replays dropped fast-bid players and their resolved auction exactly', async () => {
+        let G = await wrapper.init(3, [], { map: 'Germany', fastBid: true }, 'replay-drop-fast-bid');
+        const auctioneer = G.currentPlayers[0];
+        const plant = G.players[auctioneer].availableMoves![MoveName.ChoosePowerPlant]![0];
+        G = await wrapper.move(G, { name: MoveName.ChoosePowerPlant, data: plant }, auctioneer);
+        const [passingBidder, droppedBidder] = G.currentPlayers.filter((seat) => seat !== auctioneer);
+        G = await wrapper.move(G, pass, passingBidder);
+        G = await wrapper.dropPlayer(G, auctioneer);
+        G = await wrapper.dropPlayer(G, droppedBidder);
+
+        const replayed = wrapper.replay(cloneDeep(G));
+
+        expect(json(replayed)).to.deep.equal(json(G));
+        expect(replayed.players.map((player) => player.isDropped)).to.deep.equal([true, false, true]);
+        expect(replayed.log).to.have.length(G.log.length);
+        expect(wrapper.toSave(replayed)).to.equal(replayed);
+    });
+
+    it('ignores a dropped high bid and awards the next eligible bidder', async () => {
+        let G = fastBidAuction('drop-high-fast-bidder');
+        const { auctioneer, plant } = nominate(G);
+        G = move(G, { name: MoveName.ChoosePowerPlant, data: plant }, auctioneer);
+        G = move(G, { name: MoveName.Bid, data: plant }, auctioneer);
+        const highBidder = G.currentPlayers[0];
+        G = move(G, { name: MoveName.Bid, data: 50 }, highBidder);
+        G = await wrapper.dropPlayer(G, highBidder);
+        const lastBidder = G.currentPlayers[0];
+        const moneyBefore = G.players.map((player) => player.money);
+
+        G = move(G, pass, lastBidder);
+
+        expect(G.players[auctioneer].powerPlants.map((powerPlant) => powerPlant.number)).to.include(plant);
+        expect(G.players[auctioneer].money).to.equal(moneyBefore[auctioneer] - plant);
+        expect(G.players[highBidder].money).to.equal(moneyBefore[highBidder]);
+        expect(G.players[highBidder].powerPlants).to.have.length(1);
+        expect(G.players.every((player) => player.bid === 0)).to.equal(true);
+        expect(G.hiddenLog).to.deep.equal([]);
+        expect(wrapper.toSave(G)).to.equal(G);
+    });
+
+    it('does not let a dropped bid change the second-price scan', async () => {
+        const resolve = async (droppedBid: number) => {
+            let G = setup(4, { map: 'Germany', fastBid: true }, 'drop-second-price-scan');
+            G.round = 2;
+            G.players.forEach((player) => (player.powerPlants = [getPowerPlant(4)]));
+            G.currentPlayers.forEach((seat) => (G.players[seat].availableMoves = availableMoves(G, G.players[seat])));
+            const auctioneer = G.currentPlayers[0];
+            const plant = G.players[auctioneer].availableMoves![MoveName.ChoosePowerPlant]![0];
+            G = move(G, { name: MoveName.ChoosePowerPlant, data: plant }, auctioneer);
+            for (const [seat, bid] of [
+                [auctioneer, 3],
+                [1, 15],
+                [2, 10],
+            ]) {
+                G = move(G, { name: MoveName.Bid, data: bid }, seat);
+            }
+            G.players[1].isDropped = true;
+            G.players[1].bid = droppedBid;
+            G.log.push({ type: 'event', event: 'Player 1 was dropped' });
+            const finalBidder = G.currentPlayers[0];
+            G = move(G, pass, finalBidder);
+            return G;
+        };
+
+        const withDroppedBid = await resolve(10);
+        const withoutDroppedBid = await resolve(0);
+        expect(withDroppedBid.players[2].money).to.equal(46);
+        expect(withoutDroppedBid.players[2].money).to.equal(46);
+        const events = (G: GameState) =>
+            G.log.reduce<string[]>((all, entry) => {
+                if (entry.type === 'event') all.push(entry.event);
+                return all;
+            }, []);
+        expect(events(withDroppedBid)).to.deep.equal(events(withoutDroppedBid));
+    });
+
+    it('preserves a restored discount and the market when cancellation advances beyond Resources', async () => {
+        let G = setup(3, { map: 'Germany', variant: 'recharged', fastBid: true }, 'cancel-discount-resources');
+        const auctioneer = G.currentPlayers[0];
+        const plant = G.actualMarket[0].number;
+        const market = G.actualMarket.map((powerPlant) => powerPlant.number);
+        G.currentPlayers.forEach((seat) => (G.players[seat].availableMoves = availableMoves(G, G.players[seat])));
+        G = move(G, { name: MoveName.ChoosePowerPlant, data: plant }, auctioneer);
+        G.players.forEach((player) => (player.skipAuction = true));
+        const otherBidders = G.currentPlayers.filter((seat) => seat !== auctioneer);
+        const finalBidder = otherBidders[otherBidders.length - 1];
+        const remainingBidder = G.players.find((player) => player.id !== auctioneer && player.id !== finalBidder)!.id;
+        for (const seat of otherBidders.slice(0, -1)) G = move(G, pass, seat);
+        G.players[auctioneer].isDropped = true;
+        G.log.push({ type: 'event', event: `Player ${auctioneer} was dropped` });
+        G = await wrapper.dropPlayer(G, finalBidder);
+
+        expect(G.phase).to.equal(Phase.Building);
+        expect(G.plantDiscountActive).to.equal(true);
+        expect(G.actualMarket.map((powerPlant) => powerPlant.number)).to.deep.equal(market);
+        expect(G.players[remainingBidder].isDropped).to.equal(false);
+        expect(
+            G.log.some((entry) => entry.type === 'event' && entry.event.startsWith('Discarding Power Plant'))
+        ).to.equal(false);
+    });
+
+    it('advances beyond Resources when no eligible bidder can nominate again', async () => {
+        let G = fastBidAuction('drop-all-fast-bidders');
+        const { auctioneer, plant } = nominate(G);
+        G = move(G, { name: MoveName.ChoosePowerPlant, data: plant }, auctioneer);
+        G.players.forEach((player) => (player.skipAuction = true));
+        const lastBidder = G.currentPlayers.find((seat) => seat !== auctioneer)!;
+        const remainingBidder = G.players.find((player) => player.id !== lastBidder && player.id !== auctioneer)!.id;
+        G = move(G, pass, remainingBidder);
+        G.players[auctioneer].isDropped = true;
+        G.log.push({ type: 'event', event: `Player ${auctioneer} was dropped` });
+        G = await wrapper.dropPlayer(G, lastBidder);
+
+        expect(G.phase).to.equal(Phase.Building);
+        expect(G.chosenPowerPlant).to.equal(undefined);
+        expect(G.players[remainingBidder].isDropped).to.equal(false);
+        expect(wrapper.ended(G)).to.equal(false);
+        expect(G.currentPlayers).to.deep.equal([remainingBidder]);
+        expect(wrapper.toSave(G)).to.equal(G);
     });
 
     for (const chooseColors of [false, true]) {

@@ -135,12 +135,16 @@ describe('power plant decks', () => {
                     [plant, true],
                     [plant == 39 ? 38 : 39, false],
                 ] as [number, boolean][]) {
-                    const G = setup(3, { map, variant: 'recharged', powerPlantDeck: deck }, 'phase-out');
+                    const G = setup(2, { map, variant: 'recharged', powerPlantDeck: deck }, 'phase-out');
                     G.actualMarket[0] = catalogues[deck].find((c) => c.number == number)!;
                     const player = G.currentPlayers[0];
-                    G.players[player].money = 100;
+                    G.players.forEach((p) => (p.money = 100));
                     G.players[player].availableMoves = availableMoves(G, G.players[player]);
-                    const after = move(G, { name: MoveName.ChoosePowerPlant, data: number } as Move, player);
+                    const nominated = move(G, { name: MoveName.ChoosePowerPlant, data: number } as Move, player);
+                    expect(nominated.card39Bought, `${map} ${deck} ${number} nomination`).to.equal(triggers);
+                    const bid = move(nominated, { name: MoveName.Bid, data: nominated.minimunBid } as Move, player);
+                    const opponent = bid.currentPlayers[0];
+                    const after = move(bid, { name: MoveName.Pass, data: true } as Move, opponent);
                     expect(after.card39Bought, `${map} ${deck} ${number}`).to.equal(triggers);
                 }
             }
@@ -507,6 +511,7 @@ describe('shuffled power plant decks', () => {
         G.players[player].money = 100;
         G.players[player].availableMoves = availableMoves(G, G.players[player]);
         expect(G.players[player].availableMoves![MoveName.ChoosePowerPlant]).to.include(46.2);
+
         const after = move(G, { name: MoveName.ChoosePowerPlant, data: 46.2 } as Move, player);
         expect(after.minimunBid).to.equal(46);
         expect(after.chosenPowerPlant).to.deep.equal(copy);
@@ -522,12 +527,16 @@ describe('shuffled power plant decks', () => {
             [38, false],
             [39.1, false],
         ] as [number, boolean][]) {
-            const G = setup(3, { map: 'Germany', variant: 'recharged', powerPlantDeck: 'shuffled' }, 'phase-out');
+            const G = setup(2, { map: 'Germany', variant: 'recharged', powerPlantDeck: 'shuffled' }, 'phase-out');
             G.actualMarket[0] = shuffled.find((pp) => pp.number == number)!;
             const player = G.currentPlayers[0];
-            G.players[player].money = 100;
+            G.players.forEach((p) => (p.money = 100));
             G.players[player].availableMoves = availableMoves(G, G.players[player]);
-            const after = move(G, { name: MoveName.ChoosePowerPlant, data: number } as Move, player);
+            const nominated = move(G, { name: MoveName.ChoosePowerPlant, data: number } as Move, player);
+            expect(nominated.card39Bought, `${number} nomination`).to.equal(triggers);
+            const bid = move(nominated, { name: MoveName.Bid, data: nominated.minimunBid } as Move, player);
+            const opponent = bid.currentPlayers[0];
+            const after = move(bid, { name: MoveName.Pass, data: true } as Move, opponent);
             expect(after.card39Bought, `${number}`).to.equal(triggers);
         }
     });

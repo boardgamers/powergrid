@@ -282,6 +282,11 @@ export function replay(G: GameState, { to = Infinity }: { to?: number } = {}): G
                 applyAnalysisMoney(G, move.analysisMoney);
                 G.log.push(cloneDeep(move));
             }
+            if (move.event.endsWith('was dropped')) {
+                const playerNum = +move.event.split(' ')[1];
+                G.players[playerNum].isDropped = true;
+                G.log.push(cloneDeep(move));
+            }
             continue;
         }
         asserts<LogMove>(move);

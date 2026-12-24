@@ -5,7 +5,7 @@
 use crate::available_moves::available_moves;
 use crate::board::Board;
 use crate::bot::{Bot, EngineHeuristicBot, ValueTableBot, xorshift64};
-use crate::deck::plant_catalogue;
+use crate::deck::{phase_out_plants, plant_catalogue};
 use crate::json_bridge::{move_to_json, parse_options_from_saved_state};
 use crate::setup::PLAYER_COLORS;
 use crate::state::{ColorDraftState, GameState, PlayerState, RegionDraftState};
@@ -352,6 +352,53 @@ pub fn from_live_state_json(
         }
     }
 
+    let current_nomination_index = data["log"].as_array().and_then(|log| {
+        log.iter().rposition(|entry| {
+            entry["type"].as_str() == Some("move")
+                && entry["move"]["name"].as_str() == Some("ChoosePowerPlant")
+                && entry["player"].as_u64().map(|n| n as u8) == auctioning_player
+                && entry["move"]["data"]
+                    .as_f64()
+                    .map(|n| (n * 10.0).round() as u16)
+                    == chosen_power_plant.map(|plant| plant.number_x10)
+        })
+    });
+    let legacy_used_discount = current_nomination_index
+        .and_then(|index| data["log"].as_array().and_then(|log| log.get(index)))
+        .map(|entry| {
+            entry["move"]["usedPlantDiscount"]
+                .as_bool()
+                .unwrap_or(false)
+        })
+        .unwrap_or(false);
+    let mut pending_phase_out = false;
+    let mut legacy_phase_out_bought = false;
+    if let Some(log) = data["log"].as_array() {
+        for (index, entry) in log.iter().enumerate() {
+            if entry["type"].as_str() == Some("move")
+                && entry["move"]["name"].as_str() == Some("ChoosePowerPlant")
+            {
+                let number = entry["move"]["data"]
+                    .as_f64()
+                    .map(|n| (n * 10.0).round() as u16);
+                pending_phase_out = current_nomination_index != Some(index)
+                    && number
+                        .map(|n| phase_out_plants(deck_mode).contains(&n))
+                        .unwrap_or(false);
+            } else if entry["type"].as_str() == Some("event")
+                && entry["event"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains("wins the bid")
+            {
+                if pending_phase_out {
+                    legacy_phase_out_bought = true;
+                }
+                pending_phase_out = false;
+            }
+        }
+    }
+
     let region_draft = data["regionDraft"].as_object().map(|obj| RegionDraftState {
         regions_needed: obj
             .get("regionsNeeded")
@@ -443,6 +490,22 @@ pub fn from_live_state_json(
         auction_skips: data["auctionSkips"].as_u64().unwrap_or(0) as u8,
         minimum_bid,
         plant_discount_active: data["plantDiscountActive"].as_bool().unwrap_or(false),
+        auction_used_plant_discount: data["auctionUsedPlantDiscount"]
+            .as_bool()
+            .unwrap_or(legacy_used_discount),
+        auction_previous_plant_discount_active: data["auctionPreviousPlantDiscountActive"]
+            .as_bool()
+            .unwrap_or_else(|| {
+                let saved_active = data["plantDiscountActive"].as_bool().unwrap_or(false);
+                if legacy_used_discount {
+                    true
+                } else {
+                    saved_active
+                }
+            }),
+        auction_previous_card39_bought: data["auctionPreviousCard39Bought"]
+            .as_bool()
+            .unwrap_or(legacy_phase_out_bought),
         discount_bonus_player: data["discountBonusPlayer"].as_u64().map(|n| n as u8),
         pending_market_refill: data["pendingMarketRefill"].as_bool().unwrap_or(false),
         discard_smallest_plant: data["discardSmallestPlant"].as_bool().unwrap_or(false),

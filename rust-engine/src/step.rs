@@ -248,10 +248,10 @@ fn refill_market_after_purchase(g: &mut GameState) {
 
 fn end_auction(g: &mut GameState, winner_id: u8, bid: u16) {
     let chosen = g.chosen_power_plant.take().expect("chosen plant");
+    let used_plant_discount = g.auction_used_plant_discount;
     let map_id = g.map_id;
     let step = g.step;
     let variant = g.variant;
-    let min_bid = g.minimum_bid;
 
     {
         let winner = &mut g.players[winner_id as usize];
@@ -262,7 +262,7 @@ fn end_auction(g: &mut GameState, winner_id: u8, bid: u16) {
         }
         if map_id == MapId::Manhattan
             && variant == Variant::Recharged
-            && min_bid == 1
+            && used_plant_discount
             && !winner.is_dropped
         {
             g.discount_bonus_player = Some(winner_id);
@@ -277,10 +277,11 @@ fn end_auction(g: &mut GameState, winner_id: u8, bid: u16) {
 
     remove_power_plant(g, chosen.number_x10);
     g.current_bid = None;
+    g.auction_used_plant_discount = false;
     g.pending_market_refill = true;
 }
 
-fn to_resources_phase(g: &mut GameState) {
+fn to_resources_phase(g: &mut GameState, preserve_plant_discount: bool) {
     if g.map_id == MapId::BadenWuerttemberg || g.round == 1 {
         set_player_order(g);
     }
@@ -291,7 +292,7 @@ fn to_resources_phase(g: &mut GameState) {
     }
     g.discount_bonus_player = None;
 
-    if g.variant == Variant::Recharged {
+    if g.variant == Variant::Recharged && !preserve_plant_discount {
         if g.plant_discount_active {
             g.plant_discount_active = false;
             if !g.actual_market.is_empty() {
@@ -343,7 +344,7 @@ fn finish_after_purchase_or_discard(g: &mut GameState) {
     if g.players.iter().any(|p| !p.skip_auction && !p.is_dropped) {
         next_player_auction(g, true);
     } else {
-        to_resources_phase(g);
+        to_resources_phase(g, false);
     }
 }
 
@@ -358,20 +359,41 @@ fn resolve_fast_auction(g: &mut GameState, player_id: u8, bid: u16) {
     g.fast_bid_moves = [None; MAX_PLAYERS];
     g.fast_bid_count = 0;
 
-    let mut bids: Vec<u16> = g.players.iter().map(|p| p.bid).filter(|&b| b > 0).collect();
-    if bids.is_empty() {
-        if let Some(ap) = g.auctioning_player {
-            let floor = g.minimum_bid.max(1);
-            g.players[ap as usize].bid = floor;
-            bids.push(floor);
-        }
-    }
-    let highest_bid = *bids.iter().max().expect("at least one positive fastBid");
-    let highest_bidders: Vec<u8> = g
+    let eligible_bidders: Vec<u8> = g
         .players
         .iter()
-        .filter(|p| !p.is_dropped && p.bid == highest_bid)
+        .filter(|p| !p.is_dropped && p.bid > 0)
         .map(|p| p.id)
+        .collect();
+    if eligible_bidders.is_empty() {
+        g.plant_discount_active = g.auction_previous_plant_discount_active;
+        g.card39_bought = g.auction_previous_card39_bought;
+        g.auction_used_plant_discount = false;
+        g.chosen_power_plant = None;
+        g.current_bid = None;
+        g.auctioning_player = None;
+        for p in &mut g.players {
+            p.bid = 0;
+            p.passed = p.is_dropped;
+        }
+        if g.players.iter().any(|p| !p.skip_auction && !p.is_dropped) {
+            next_player_auction(g, true);
+        } else {
+            let preserve_discount = g.plant_discount_active;
+            to_resources_phase(g, preserve_discount);
+        }
+        return;
+    }
+
+    let mut bids: Vec<u16> = eligible_bidders
+        .iter()
+        .map(|&id| g.players[id as usize].bid)
+        .collect();
+    let highest_bid = *bids.iter().max().expect("at least one eligible fastBid");
+    let highest_bidders: Vec<u8> = eligible_bidders
+        .iter()
+        .copied()
+        .filter(|&id| g.players[id as usize].bid == highest_bid)
         .collect();
     let mut winner_id = highest_bidders[0];
     let mut cost = g.minimum_bid;
@@ -394,7 +416,10 @@ fn resolve_fast_auction(g: &mut GameState, player_id: u8, bid: u16) {
             while cost == 0 {
                 if highest_bidders[0] == idx as u8 {
                     cost = second_highest;
-                } else if g.players[idx].bid == second_highest {
+                } else if eligible_bidders
+                    .iter()
+                    .any(|&id| id as usize == idx && g.players[idx].bid == second_highest)
+                {
                     cost = second_highest + 1;
                 }
                 idx = (idx + 1) % n;
@@ -613,6 +638,9 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                 .expect("chosen plant in actualMarket");
             g.chosen_power_plant = Some(chosen);
             g.auctioning_player = Some(player_id);
+            g.auction_used_plant_discount = false;
+            g.auction_previous_plant_discount_active = g.plant_discount_active;
+            g.auction_previous_card39_bought = g.card39_bought;
 
             let deck_for_phase_out = g.options.power_plant_deck.unwrap_or(DeckMode::Standard);
             if phase_out_plants(deck_for_phase_out).contains(&plant_x10) {
@@ -628,6 +656,7 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
             {
                 g.minimum_bid = 1;
                 g.plant_discount_active = false;
+                g.auction_used_plant_discount = true;
             } else {
                 g.minimum_bid = chosen.printed_number();
             }
@@ -652,7 +681,7 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                     set_current_player(g, bonus_pid);
                 } else if !over_limit {
                     refill_market_after_purchase(g);
-                    to_resources_phase(g);
+                    to_resources_phase(g, false);
                 }
             } else if g.options.fast_bid {
                 g.current_players = g
@@ -747,7 +776,7 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                             g.actual_market.remove(0);
                             add_power_plant(g);
                         }
-                        to_resources_phase(g);
+                        to_resources_phase(g, false);
                     }
                 } else if g.options.fast_bid {
                     g.fast_bid_moves[pid] = Some(SealedAuctionMove::Pass);
@@ -1391,7 +1420,7 @@ fn end_bureaucracy_round(g: &mut GameState) {
         let first = g.player_order[0];
         set_current_player(g, first);
     } else {
-        to_resources_phase(g);
+        to_resources_phase(g, false);
     }
 }
 

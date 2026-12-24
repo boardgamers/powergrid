@@ -241,6 +241,11 @@ pub struct GameState {
     pub auction_skips: u8,
     pub minimum_bid: u16,
     pub plant_discount_active: bool,
+    /// Set by the current nomination, not inferred from its numeric minimum bid.
+    pub auction_used_plant_discount: bool,
+    /// Values to restore if every bidder drops before this nomination completes.
+    pub auction_previous_plant_discount_active: bool,
+    pub auction_previous_card39_bought: bool,
     pub discount_bonus_player: Option<u8>,
     pub pending_market_refill: bool,
     pub discard_smallest_plant: bool,

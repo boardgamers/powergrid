@@ -931,6 +931,11 @@ export function move(
             // selection — canonical getPowerPlant() lookup would lose them.
             G.chosenPowerPlant = G.actualMarket.find((p) => p.number === move.data)!;
             G.auctioningPlayer = player.id;
+            G.auctionPreviousPlantDiscountActive = G.plantDiscountActive;
+            G.auctionPreviousCard39Bought = G.card39Bought;
+            G.auctionUsedPlantDiscount = false;
+            // This annotation is server-derived. Do not trust a client-supplied copy.
+            delete move.usedPlantDiscount;
 
             // Named card39Bought from the standard deck's plant; old games, which have
             // no powerPlantDeck, keep keying it on 39.
@@ -945,6 +950,7 @@ export function move(
             ) {
                 G.minimunBid = 1;
                 G.plantDiscountActive = false;
+                G.auctionUsedPlantDiscount = true;
                 move.usedPlantDiscount = true;
             } else {
                 G.minimunBid = Math.floor(move.data);
@@ -3500,7 +3506,7 @@ function isValid(player: Player, powerPlants: PowerPlant[], cheeseBonus = 0) {
     return true;
 }
 
-function toResourcesPhase(G: GameState) {
+function toResourcesPhase(G: GameState, preservePlantDiscount = false) {
     if (G.map.name == 'Baden-Württemberg') {
         // Baden-Württemberg: player order is determined AFTER the auction phase, every round.
         setPlayerOrder(G);
@@ -3525,7 +3531,7 @@ function toResourcesPhase(G: GameState) {
 
     G.discountBonusPlayer = undefined;
 
-    if (G.options.variant == 'recharged') {
+    if (G.options.variant == 'recharged' && !preservePlantDiscount) {
         if (G.plantDiscountActive) {
             G.plantDiscountActive = false;
             if (G.actualMarket.length > 0) {
@@ -3566,8 +3572,31 @@ function toResourcesPhase(G: GameState) {
     setCurrentPlayer(G, G.playerOrder[G.players.length - 1]);
 }
 
+function latestNomination(G: GameState, plant: number): import('./log').LogMove | undefined {
+    for (let index = G.log.length - 1; index >= 0; index--) {
+        const entry = G.log[index];
+        if (
+            entry.type === 'move' &&
+            entry.player === G.auctioningPlayer &&
+            entry.move.name === MoveName.ChoosePowerPlant &&
+            entry.move.data === plant
+        ) {
+            return entry;
+        }
+    }
+    return undefined;
+}
+
 export function endAuction(G: GameState, winningPlayer: Player, bid: number) {
-    winningPlayer.powerPlants.push(G.chosenPowerPlant!);
+    const boughtPlant = G.chosenPowerPlant!;
+    const nomination = latestNomination(G, boughtPlant.number);
+    const usedPlantDiscount =
+        G.auctionUsedPlantDiscount ??
+        (nomination?.type === 'move' &&
+            nomination.move.name === MoveName.ChoosePowerPlant &&
+            nomination.move.usedPlantDiscount === true);
+
+    winningPlayer.powerPlants.push(boughtPlant);
     winningPlayer.money -= bid;
     // ParisCustom (permits): from Step 2 on, a plant bought now waits for its permit until next round.
     if (G.map.name === 'ParisCustom' && G.step >= 2) {
@@ -3578,16 +3607,14 @@ export function endAuction(G: GameState, winningPlayer: Player, bid: number) {
         winningPlayer.totalSpentPlants += bid;
     }
 
-    // Manhattan: buying the discounted power plant (whose minimum bid was lowered to
-    // 1) lets the buyer purchase one more plant this phase. Keep them eligible
-    // (skipAuction stays false) and remember they are owed the extra purchase, so
-    // they may also decline it via Pass even in round 1 — when buying is otherwise
-    // mandatory. minimunBid == 1 uniquely marks the discount auction (a normal bid
-    // floor is the plant number, always >= 3).
+    // Manhattan: buying the discounted power plant lets the buyer purchase one more
+    // plant this phase. Keep them eligible (skipAuction stays false) and remember they
+    // are owed the extra purchase, so they may also decline it via Pass even in round 1.
+    // Use the logged nomination marker: Deck 1 also has an ordinary plant numbered 1.
     if (
         G.map.name == 'Manhattan' &&
         G.options.variant == 'recharged' &&
-        G.minimunBid == 1 &&
+        usedPlantDiscount &&
         !winningPlayer.isDropped
     ) {
         G.discountBonusPlayer = winningPlayer.id;
@@ -3610,6 +3637,9 @@ export function endAuction(G: GameState, winningPlayer: Player, bid: number) {
 
     removePowerPlant(G, G.chosenPowerPlant!);
     G.chosenPowerPlant = G.currentBid = undefined;
+    G.auctionUsedPlantDiscount = undefined;
+    G.auctionPreviousPlantDiscountActive = undefined;
+    G.auctionPreviousCard39Bought = undefined;
 
     // This purchase is owed exactly one replacement plant. Whichever path finishes the
     // purchase draws it — immediately, or after the buyer discards down to the plant
@@ -3775,10 +3805,62 @@ function fastAuction(G: GameState, player: Player, bid: number) {
         );
         G.hiddenLog = [];
 
-        const bids = G.players.map((p) => p.bid).filter((b) => b > 0);
+        const eligibleBidders = G.players.filter((p) => !p.isDropped && p.bid > 0);
+        if (eligibleBidders.length === 0) {
+            // Every bidder left (or only dropped seats bid). Cancel this nomination
+            // rather than awarding its plant to somebody who is no longer playing.
+            const nomination = G.chosenPowerPlant ? latestNomination(G, G.chosenPowerPlant.number) : undefined;
+            if (nomination?.type === 'move' && nomination.move.name === MoveName.ChoosePowerPlant) {
+                // Restore the exact pre-nomination flags. Legacy saves without the
+                // snapshot used the logged discount marker and had no prior phase-out
+                // purchase unless the plant was already held.
+                if (G.auctionPreviousPlantDiscountActive !== undefined) {
+                    G.plantDiscountActive = G.auctionPreviousPlantDiscountActive;
+                } else if (nomination.move.usedPlantDiscount === true) {
+                    G.plantDiscountActive = true;
+                }
+                if (G.auctionPreviousCard39Bought !== undefined) {
+                    G.card39Bought = G.auctionPreviousCard39Bought;
+                } else {
+                    // Legacy logs have no snapshot. Reconstruct whether an earlier
+                    // phase-out nomination completed; a different or discarded plant
+                    // must not cause the global flag to be cleared accidentally.
+                    const phaseOut = phaseOutPlants((G.options.powerPlantDeck as PowerPlantDeck) ?? 'standard');
+                    let pendingPhaseOut = false;
+                    let boughtBefore = false;
+                    for (const entry of G.log) {
+                        if (entry.type === 'move' && entry.move.name === MoveName.ChoosePowerPlant) {
+                            pendingPhaseOut = entry !== nomination && phaseOut.includes(entry.move.data);
+                        } else if (entry.type === 'event' && entry.event.includes('wins the bid')) {
+                            if (pendingPhaseOut) boughtBefore = true;
+                            pendingPhaseOut = false;
+                        }
+                    }
+                    if (!boughtBefore) G.card39Bought = false;
+                }
+            }
+            G.chosenPowerPlant = G.currentBid = G.auctioningPlayer = undefined;
+            G.auctionUsedPlantDiscount = undefined;
+            G.auctionPreviousPlantDiscountActive = undefined;
+            G.auctionPreviousCard39Bought = undefined;
+            G.players.forEach((p) => {
+                p.bid = 0;
+                p.passed = p.isDropped;
+            });
+            if (G.players.some((p) => !p.skipAuction && !p.isDropped)) {
+                nextPlayerAuction(G, true);
+            } else {
+                // The cancelled nomination did not use the discount. Carry it into the
+                // next auction instead of discarding the cheapest plant as unused.
+                toResourcesPhase(G, G.plantDiscountActive);
+            }
+            return;
+        }
+
+        const bids = eligibleBidders.map((p) => p.bid);
         let cost = G.minimunBid;
         const highestBid = Math.max(...bids);
-        const highestBidders = G.players.filter((p) => !p.isDropped && p.bid === highestBid);
+        const highestBidders = eligibleBidders.filter((p) => p.bid === highestBid);
         let winnerId = highestBidders[0].id;
 
         if (bids.length > 1) {
@@ -3802,7 +3884,7 @@ function fastAuction(G: GameState, player: Player, bid: number) {
                 while (cost == 0) {
                     if (highestBidders[0].id == index) {
                         cost = secondHighestBid;
-                    } else if (G.players[index].bid == secondHighestBid) {
+                    } else if (eligibleBidders.some((p) => p.id == index && p.bid == secondHighestBid)) {
                         cost = secondHighestBid + 1;
                     }
 

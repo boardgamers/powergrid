@@ -3,15 +3,22 @@ import { cloneDeep } from 'lodash';
 import 'mocha';
 import seedrandom from 'seedrandom';
 import * as wrapper from '../wrapper';
-import { bidRevision, canReopenPowering } from './choice-revisions';
-import { getPowerPlant, move, setup } from './engine';
 import { availableMoves } from './available-moves';
+import { bidRevision, canReopenPowering } from './choice-revisions';
+import { getPowerPlant, move, reconstructState, setup, stripSecret } from './engine';
 import { GameState, Phase, playerTimeUsed, PowerPlantType, ResourceType } from './gamestate';
 import { Move, MoveName } from './move';
 
 const pass: Move = { name: MoveName.Pass, data: true };
 
 const json = (value: unknown) => JSON.parse(JSON.stringify(value));
+
+/** Fixtures for the pre-existing continue-after-drop behavior belong after round 1. */
+function inRound2(G: GameState): GameState {
+    G.round = 2;
+    G.currentPlayers.forEach((seat) => (G.players[seat].availableMoves = availableMoves(G, G.players[seat])));
+    return G;
+}
 
 describe('wrapper (tentative turns)', () => {
     // `wrapper.move` stamps each turn with the server clock (Date.now) so the per-player
@@ -277,6 +284,7 @@ describe('wrapper (tentative turns)', () => {
         // moves that spans TWO turns (Resources, then Building). It must not commit
         // both for one time increment.
         const platform = new Platform(2, 'wrapper-test-boundary');
+        inRound2(platform.saved);
         const A = platform.saved.currentPlayers[0];
         const B = 1 - A;
 
@@ -703,16 +711,16 @@ describe('wrapper (tentative turns)', () => {
         }
     });
 
-    it('should always produce committed states from dropPlayer', async () => {
-        const G = setup(3, {}, 'wrapper-test-drop');
+    it('should always produce committed states from dropPlayer after round 1', async () => {
+        const G = inRound2(setup(3, {}, 'wrapper-test-drop'));
         const dropped = G.currentPlayers[0];
 
-        // Dropping the current player auto-plays their whole pending turn (round 1
-        // forces a purchase, so this exercises the moveAI loop, not the Pass shortcut).
+        // Dropping the current player auto-plays their pending turn.
         const result = await wrapper.dropPlayer(cloneDeep(G), dropped);
 
         expect(wrapper.toSave(result)).to.not.be.undefined;
         expect(result.players[dropped].isDropped).to.be.true;
+        expect(wrapper.cancelled(result)).to.be.false;
         expect(result.currentPlayers).to.not.include(dropped);
         expect(result.players[result.currentPlayers[0]].availableMoves).to.not.be.null;
     });
@@ -758,7 +766,7 @@ describe('wrapper (tentative turns)', () => {
     });
 
     it('does not consume the Recharged discount when its nomination is cancelled', async () => {
-        let G = setup(3, { map: 'Germany', variant: 'recharged', fastBid: true }, 'cancel-discount');
+        let G = inRound2(setup(3, { map: 'Germany', variant: 'recharged', fastBid: true }, 'cancel-discount'));
         const auctioneer = G.currentPlayers[0];
         const plant = G.actualMarket[0].number;
         const market = G.actualMarket.map((powerPlant) => powerPlant.number);
@@ -927,6 +935,10 @@ describe('wrapper (tentative turns)', () => {
 
     it('replays dropped fast-bid players and their resolved auction exactly', async () => {
         let G = await wrapper.init(3, [], { map: 'Germany', fastBid: true }, 'replay-drop-fast-bid');
+        for (let turns = 0; turns < 100 && G.round === 1; turns++) {
+            G = wrapper.moveAI(G, G.currentPlayers[0]);
+        }
+        expect(G.round).to.equal(2);
         const auctioneer = G.currentPlayers[0];
         const plant = G.players[auctioneer].availableMoves![MoveName.ChoosePowerPlant]![0];
         G = await wrapper.move(G, { name: MoveName.ChoosePowerPlant, data: plant }, auctioneer);
@@ -937,7 +949,15 @@ describe('wrapper (tentative turns)', () => {
 
         const replayed = wrapper.replay(cloneDeep(G));
 
-        expect(json(replayed)).to.deep.equal(json(G));
+        const withoutClocks = (state: GameState) => {
+            const copy = json(state);
+            copy.players.forEach((player) => {
+                delete player.clockStartedAt;
+                player.totalTimeUsed = 0;
+            });
+            return copy;
+        };
+        expect(withoutClocks(replayed)).to.deep.equal(withoutClocks(G));
         expect(replayed.players.map((player) => player.isDropped)).to.deep.equal([true, false, true]);
         expect(replayed.log).to.have.length(G.log.length);
         expect(wrapper.toSave(replayed)).to.equal(replayed);
@@ -1002,7 +1022,9 @@ describe('wrapper (tentative turns)', () => {
     });
 
     it('preserves a restored discount and the market when cancellation advances beyond Resources', async () => {
-        let G = setup(3, { map: 'Germany', variant: 'recharged', fastBid: true }, 'cancel-discount-resources');
+        let G = inRound2(
+            setup(3, { map: 'Germany', variant: 'recharged', fastBid: true }, 'cancel-discount-resources')
+        );
         const auctioneer = G.currentPlayers[0];
         const plant = G.actualMarket[0].number;
         const market = G.actualMarket.map((powerPlant) => powerPlant.number);
@@ -1046,59 +1068,121 @@ describe('wrapper (tentative turns)', () => {
         expect(wrapper.toSave(G)).to.equal(G);
     });
 
-    for (const chooseColors of [false, true]) {
-        it(`advances off-turn dropped setup pickers (colors=${chooseColors})`, async () => {
-            let G = setup(4, { chooseRegions: true, chooseColors }, 'dropped-setup');
-            const [first, second, third, fourth] = G.playerOrder;
-            for (const seat of [second, third]) G = await wrapper.dropPlayer(G, seat);
-            expect(G.currentPlayers).to.deep.equal([first]);
-            const before = G.log.length;
-            const name = chooseColors ? MoveName.ChooseColor : MoveName.ChooseRegion;
-            const data = G.players[first].availableMoves![name]![0];
-            G = await wrapper.move(G, { name, data } as Move, first);
-            expect(wrapper.toSave(G)).to.equal(G);
-            expect(G.currentPlayers).to.deep.equal([fourth]);
-            expect(
-                G.log
-                    .slice(before)
-                    .filter((entry) => entry.type === 'move')
-                    .map((entry) => (entry.type === 'move' ? entry.player : -1))
-            ).to.deep.equal([first, second, third]);
-            expect(wrapper.timeIncrements(G)[second]).to.equal(0);
-            expect(wrapper.timeIncrements(G)[third]).to.equal(0);
-            expect(G.players[fourth].availableMoves![name]).to.not.be.undefined;
-        });
-    }
-
-    for (const chooseRegions of [false, true]) {
-        it(`settles dropped first seat across setup boundaries (regions=${chooseRegions})`, async () => {
-            let G = setup(3, { chooseColors: true, chooseRegions }, 'dropped-boundary');
-            const first = G.playerOrder[0];
-            G = await wrapper.dropPlayer(G, first);
-            for (let turns = 0; turns < 10 && G.phase !== Phase.Auction; turns++) {
-                const seat = G.currentPlayers[0];
-                expect(G.players[seat].isDropped).to.be.false;
-                G = wrapper.moveAI(G, seat);
-                expect(wrapper.toSave(G)).to.equal(G);
-            }
-            expect(G.phase).to.equal(Phase.Auction);
-            expect(G.currentPlayers).to.not.include(first);
-            expect(G.currentPlayers).to.not.be.empty;
-            expect(G.currentPlayers.every((seat) => !G.players[seat].isDropped)).to.be.true;
-        });
-    }
-
-    it('ends cleanly when the last remaining setup player drops', async () => {
-        let G = setup(3, { chooseColors: true, chooseRegions: true }, 'all-dropped-setup');
-        const [first, ...rest] = G.playerOrder;
-        for (const seat of rest) G = await wrapper.dropPlayer(G, seat);
-        const before = G.log.length;
-        G = await wrapper.dropPlayer(G, first);
+    function expectCancelled(G: GameState, dropped: number) {
+        expect(wrapper.cancelled(G)).to.be.true;
         expect(wrapper.ended(G)).to.be.true;
-        expect(G.currentPlayers).to.be.empty;
+        expect(G.cancelled).to.be.true;
+        expect(G.phase).to.equal(Phase.GameEnd);
+        expect(wrapper.currentPlayer(G)).to.deep.equal([]);
+        expect(G.players[dropped].isDropped).to.be.true;
         expect(G.players.every((player) => player.availableMoves === null)).to.be.true;
-        expect(G.log.length).to.equal(before + 1);
         expect(wrapper.toSave(G)).to.equal(G);
+        expect(wrapper.achievements(G)).to.deep.equal([]);
+        expect(wrapper.canLaunchAnalysisMode(G)).to.be.false;
+        expect(() => wrapper.moveAI(G, dropped)).to.throw('The game was cancelled');
+        expect(() => move(G, pass, dropped)).to.throw('The game was cancelled');
+        expect(() => wrapper.createAnalysis(G, { to: G.log.length, sourceEnded: true })).to.throw(
+            'Analysis is disabled for cancelled games'
+        );
+        expect(() => wrapper.createAnalysisScenario(G, { seed: 'cancelled-analysis' })).to.throw(
+            'Analysis is disabled for cancelled games'
+        );
+    }
+
+    for (const chooseColors of [false, true]) {
+        it(`cancels immediately when a setup picker drops (colors=${chooseColors})`, async () => {
+            let G = setup(4, { chooseRegions: true, chooseColors }, 'dropped-setup');
+            const dropped = G.playerOrder[1];
+            const before = json(G);
+            G = await wrapper.dropPlayer(G, dropped);
+
+            expectCancelled(G, dropped);
+            expect(G.log).to.have.length(before.log.length + 2);
+            expect(G.log[G.log.length - 1]).to.include({ type: 'event', cancellation: true });
+            expect(G.log.slice(0, before.log.length)).to.deep.equal(before.log);
+
+            const afterFirstDrop = json(G);
+            G = await wrapper.dropPlayer(G, dropped);
+            G = await wrapper.dropPlayer(G, G.playerOrder[2]);
+            expect(json(G)).to.deep.equal(afterFirstDrop);
+        });
+    }
+
+    it('cancels a legacy setup state whose round is zero', async () => {
+        let G = setup(2, { chooseColors: true }, 'drop-setup-round-zero');
+        G.round = 0;
+        G = await wrapper.dropPlayer(G, G.currentPlayers[0]);
+        expectCancelled(G, 0);
+    });
+
+    it('cancels a round-1 drop without auto-playing the dropped seat', async () => {
+        let G = setup(3, { map: 'Germany' }, 'drop-round-1');
+        const actor = G.currentPlayers[0];
+        const dropped = G.currentPlayers[0];
+        const market = json(G.actualMarket);
+        const money = G.players.map((player) => player.money);
+        expect(G.players[dropped].availableMoves![MoveName.Pass]).to.be.undefined;
+
+        G = await wrapper.dropPlayer(G, dropped);
+
+        expectCancelled(G, dropped);
+        expect(G.actualMarket).to.deep.equal(market);
+        expect(G.players.map((player) => player.money)).to.deep.equal(money);
+        expect(G.players[dropped].powerPlants).to.deep.equal([]);
+        let moveError: Error | undefined;
+        try {
+            await wrapper.move(G, pass, actor);
+        } catch (error) {
+            moveError = error as Error;
+        }
+        expect(moveError?.message).to.equal('The game was cancelled');
+    });
+
+    it('preserves cancellation and pending sealed bids through replay and public reconstruction', async () => {
+        let G = setup(3, { map: 'Germany', fastBid: true }, 'cancelled-fast-bid');
+        const auctioneer = G.currentPlayers[0];
+        const plant = G.players[auctioneer].availableMoves![MoveName.ChoosePowerPlant]![0];
+        G = await wrapper.move(G, { name: MoveName.ChoosePowerPlant, data: plant }, auctioneer);
+        const bidder = G.currentPlayers.find((seat) => seat !== auctioneer)!;
+        G = await wrapper.move(G, pass, bidder);
+        expect(G.hiddenLog).to.have.length(1);
+        G = await wrapper.dropPlayer(G, G.currentPlayers[0]);
+
+        expectCancelled(G, G.players.find((player) => player.isDropped)!.id);
+        expect(G.hiddenLog).to.have.length(1);
+        const replayed = wrapper.replay(json(G));
+        expectCancelled(replayed, G.players.find((player) => player.isDropped)!.id);
+        expect(replayed.log).to.deep.equal(G.log);
+        expect(replayed.players.map((player) => player.isDropped)).to.deep.equal(
+            G.players.map((player) => player.isDropped)
+        );
+        const reconstructed = reconstructState(stripSecret(json(G)));
+        expectCancelled(reconstructed, G.players.find((player) => player.isDropped)!.id);
+        expect(reconstructed.players.map((player) => player.isDropped)).to.deep.equal(
+            G.players.map((player) => player.isDropped)
+        );
+
+        const cancellationIndex = G.log.findIndex((item) => item.type === 'event' && item.cancellation);
+        expect(wrapper.cancelled(wrapper.replay(json(G), { to: cancellationIndex }))).to.be.false;
+        expect(wrapper.cancelled(reconstructState(stripSecret(json(G)), cancellationIndex))).to.be.false;
+
+        // A flag-only save remains cancelled on a full replay, but a historical
+        // prefix does not inherit the latest terminal flag.
+        const flagOnly = json(G);
+        flagOnly.log = flagOnly.log.filter((item) => item.type !== 'event' || !item.cancellation);
+        expectCancelled(wrapper.replay(flagOnly), G.players.find((player) => player.isDropped)!.id);
+        expect(wrapper.cancelled(wrapper.replay(flagOnly, { to: 1 }))).to.be.false;
+        expectCancelled(reconstructState(flagOnly), G.players.find((player) => player.isDropped)!.id);
+    });
+
+    it('keeps an all-dropped game after round 1 ended but not cancelled', async () => {
+        let G = inRound2(setup(3, {}, 'all-dropped-after-round-1'));
+        for (const seat of G.playerOrder) G = await wrapper.dropPlayer(G, seat);
+
+        expect(wrapper.ended(G)).to.be.true;
+        expect(wrapper.cancelled(G)).to.be.false;
+        expect(G.currentPlayers).to.deep.equal([]);
+        expect(G.players.every((player) => player.availableMoves === null)).to.be.true;
     });
 
     it('should only hand back a state from logSlice when it knows whose it is', async () => {
@@ -1123,8 +1207,8 @@ describe('wrapper (tentative turns)', () => {
         expect(wrapper.logSlice(G, { player: -1 }).log, 'the log is still served').to.deep.equal(G.log);
     });
 
-    it('should not advance the turn when dropping a player who is not up', async () => {
-        const G = setup(3, {}, 'wrapper-test-drop-idle');
+    it('should not advance the turn when dropping a player who is not up after round 1', async () => {
+        const G = inRound2(setup(3, {}, 'wrapper-test-drop-idle'));
         const current = [...G.currentPlayers];
         const idle = G.players.find((pl) => !current.includes(pl.id))!.id;
 

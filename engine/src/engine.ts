@@ -882,6 +882,7 @@ export function move(
     playerNumber: number,
     { updateBuildingMarket = true }: { updateBuildingMarket?: boolean } = {}
 ): GameState {
+    if (cancelled(G)) throw new Error('The game was cancelled');
     if (isAnalysisMoneyCommand(move)) throw new Error('SetAnalysisMoney is only available in an analysis');
     const player = G.players[playerNumber];
     const initialPhase = G.phase;
@@ -2375,8 +2376,25 @@ export function noPlayerCanBuild(G: GameState): boolean {
     return G.players.filter((p) => !p.isDropped).every((p) => buildOptions(G, p).every((c) => c.price >= 9999));
 }
 
+export function cancelled(G: GameState): boolean {
+    return G.cancelled === true;
+}
+
 export function ended(G: GameState): boolean {
-    return G.phase == Phase.GameEnd;
+    return cancelled(G) || G.phase == Phase.GameEnd;
+}
+
+/** Terminal state shared by live drops and both reconstruction paths. */
+export function cancelGame(G: GameState): GameState {
+    G.cancelled = true;
+    G.phase = Phase.GameEnd;
+    G.currentPlayers = [];
+    G.players.forEach((player) => {
+        player.availableMoves = null;
+        player.clockStartedAt = undefined;
+    });
+    G.newTurn = true;
+    return G;
 }
 
 export function scores(G: GameState): number[] {
@@ -2463,8 +2481,10 @@ export function reconstructState(
         }
     }
 
+    const fullReplay = to == null || to >= gameState.log.length;
     const log = to != null ? gameState.log.slice(0, to) : gameState.log;
     for (const item of log) {
+        if (cancelled(G)) break;
         switch (item.type) {
             case 'event': {
                 if (item.analysisMoney) {
@@ -2474,6 +2494,10 @@ export function reconstructState(
                 if (item.event.endsWith('was dropped')) {
                     const playerNum = +item.event.split(' ')[1];
                     G.players[playerNum].isDropped = true;
+                }
+                if (item.cancellation) {
+                    G.log.push(cloneDeep(item));
+                    cancelGame(G);
                 }
 
                 break;
@@ -2487,6 +2511,7 @@ export function reconstructState(
         }
     }
 
+    if (fullReplay && gameState.cancelled && !cancelled(G)) cancelGame(G);
     delete G.pendingMessages;
     return G;
 }

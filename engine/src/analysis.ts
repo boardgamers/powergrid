@@ -19,6 +19,7 @@ export function createAnalysisScenario(
     data: GameState,
     { player, seed, interactive = false }: { player?: number; seed: string; interactive?: boolean }
 ): GameState {
+    if (data.cancelled) throw new Error('Analysis is disabled for cancelled games');
     // Interactive branches never retain even the requester's sealed bid or private
     // revision snapshot. The default remains the AI information-set sampler.
     const s: GameState = JSON.parse(JSON.stringify(stripSecret(data, interactive ? undefined : player)));

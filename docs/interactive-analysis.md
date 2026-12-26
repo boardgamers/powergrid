@@ -53,7 +53,7 @@ from its original live-game move log alone.
 
 ## Host integration
 
-No new host API or option is required for the confirmed ongoing-analysis route:
+Cancelled games never launch analysis: `canLaunchAnalysisMode` returns false and both analysis constructors reject them. For ordinary games, no new host option is required for the confirmed ongoing-analysis route:
 load the updated wrapper export for scenario creation, call its `analysisMove`
 for each manually submitted turn, and continue selecting an active seat. Send the
 branch's `analysisMoney` field through to the viewer. Never route these moves to

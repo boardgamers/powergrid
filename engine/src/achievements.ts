@@ -102,6 +102,7 @@ function tied(a: Player, b: Player): boolean {
 export function achievements(data: GameState): SeatAchievements[] {
     if (
         !ended(data) ||
+        data.cancelled ||
         data.newTurn === false ||
         data.analysisMoney ||
         data.achievementAnalysis ||

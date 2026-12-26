@@ -2027,18 +2027,17 @@ describe('Engine', () => {
         ).to.deep.equal(before);
     });
 
-    it('should finish dropping a player whose turn has no Pass available', async () => {
-        // Round 1 forces a purchase, so dropPlayer cannot simply Pass — it auto-plays
-        // through moveAI in a loop. Guards that the loop still terminates (it is now
-        // bounded by MAX_AUTO_MOVES rather than running forever on a stuck state).
+    it('should cancel a round-1 drop whose turn has no Pass available', async () => {
+        // Round 1 forces a purchase. Early cancellation must not try to auto-play it.
         let G = setup(3, { map: 'Germany' }, 'drop-no-pass');
         const dropped = G.currentPlayers[0];
         expect(G.players[dropped].availableMoves![MoveName.Pass], 'round 1 offers no Pass').to.be.undefined;
 
         G = await dropPlayer(G, dropped);
 
-        expect(G.currentPlayers, 'the dropped player is no longer on the clock').to.not.include(dropped);
+        expect(G.currentPlayers).to.deep.equal([]);
         expect(G.players[dropped].isDropped).to.be.true;
+        expect(G.cancelled).to.be.true;
     });
 
     it('should spell the China cities as the printed board does', () => {

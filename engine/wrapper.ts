@@ -24,7 +24,7 @@ import { asserts } from './src/utils';
 export { achievementDefinitions, achievements } from './src/achievements';
 export { MAX_ANALYSIS_MONEY } from './src/analysis-money';
 export type { SetAnalysisMoney } from './src/analysis-money';
-export { ended, scores, stripSecret } from './src/engine';
+export { cancelled, ended, scores, stripSecret } from './src/engine';
 
 export async function init(
     nbPlayers: number,
@@ -64,7 +64,7 @@ export function playerSettings(G: GameState, player: number): Record<string, unk
 }
 
 function runAutomaticMoves(G: GameState, now: number): GameState {
-    if (G.newTurn === false || G.achievementAnalysis) return G;
+    if (engine.cancelled(G) || G.newTurn === false || G.achievementAnalysis) return G;
     // Settle to a fixed point: queued powering can enter auctions, whose passes
     // can enter resources, whose passes can unlock another queued building turn.
     // Run submitted plans first so an automatic Pass cannot supersede them.
@@ -101,6 +101,7 @@ export async function move(
     move: Move | Move[] | PremoveCommand | null | undefined,
     player: number
 ): Promise<GameState> {
+    if (engine.cancelled(G)) throw new Error('The game was cancelled');
     if ((Array.isArray(move) ? move : [move]).some(isAnalysisMoneyCommand))
         throw new Error('SetAnalysisMoney is only available in an analysis');
     automation(G).liveUpdate = false;
@@ -185,8 +186,13 @@ export function canUndoMove(before: GameState, after: GameState, player: number)
     return canUndoHandoff(before, after, player, replay);
 }
 
+export function canLaunchAnalysisMode(data: GameState): boolean {
+    return !engine.cancelled(data);
+}
+
 /** Host-facing interactive policy; AI callers import the sampler from src/analysis. */
 export function createAnalysisScenario(data: GameState, options: { player?: number; seed: string }): GameState {
+    if (engine.cancelled(data)) throw new Error('Analysis is disabled for cancelled games');
     return sampleAnalysisScenario(data, { ...options, interactive: true });
 }
 
@@ -197,6 +203,7 @@ export function createAnalysisScenario(data: GameState, options: { player?: numb
  * keep playing until the turn commits.
  */
 export function moveAI(G: GameState, player: number): GameState {
+    if (engine.cancelled(G)) throw new Error('The game was cancelled');
     automation(G).liveUpdate = false;
     const initialPhase = G.phase;
     const initialRound = G.round;
@@ -273,10 +280,33 @@ export function replay(G: GameState, { to = Infinity }: { to?: number } = {}): G
     // exactly the moves made after the last visible entry, in order — so a full
     // replay must run the visible log followed by the hidden log to reproduce the
     // state faithfully. Truncated replays (`to` inside the visible log) reconstruct
-    // a historical state and must NOT append the hidden log.
-    const items = to >= oldG.log.length ? [...oldG.log, ...(oldG.hiddenLog ?? [])] : oldG.log.slice(0, to);
+    // a historical state and must NOT append the hidden log. Drop events are the
+    // exception to the ordering: they can be appended while sealed bids are still
+    // hidden, so those bids happened before the drop and must be applied first.
+    const fullReplay = to >= oldG.log.length;
+    const cancellationIndex = fullReplay
+        ? oldG.log.findIndex((item) => item.type === 'event' && item.cancellation === true)
+        : -1;
+    // Cancellation stops automation before a sealed auction resolves. Pending bids
+    // happened before the drop/cancellation events, so apply them before that suffix.
+    // Historical prefixes keep the ordinary visible-log-only behavior.
+    let eventStart = oldG.log.length;
+    if (cancellationIndex >= 0) {
+        eventStart = cancellationIndex;
+        while (eventStart > 0) {
+            const item = oldG.log[eventStart - 1];
+            if (item.type !== 'event' || !item.event.endsWith('was dropped')) break;
+            eventStart--;
+        }
+    }
+    const items = fullReplay
+        ? cancellationIndex >= 0
+            ? [...oldG.log.slice(0, eventStart), ...(oldG.hiddenLog ?? []), ...oldG.log.slice(eventStart)]
+            : [...oldG.log, ...(oldG.hiddenLog ?? [])]
+        : oldG.log.slice(0, to);
 
     for (const move of items) {
+        if (engine.cancelled(G)) break;
         if (move.type === 'event') {
             if (move.analysisMoney) {
                 applyAnalysisMoney(G, move.analysisMoney);
@@ -287,8 +317,14 @@ export function replay(G: GameState, { to = Infinity }: { to?: number } = {}): G
                 G.players[playerNum].isDropped = true;
                 G.log.push(cloneDeep(move));
             }
+            if (move.cancellation) {
+                G.log.push(cloneDeep(move));
+                engine.cancelGame(G);
+                break;
+            }
             continue;
         }
+
         asserts<LogMove>(move);
 
         G = engine.move(G, move.move, move.player);
@@ -319,6 +355,10 @@ export function replay(G: GameState, { to = Infinity }: { to?: number } = {}): G
         }
         if (oldG.revisedPowering) G.revisedPowering = { ...oldG.revisedPowering };
     }
+    // Keep the explicit terminal flag even for a save written before the
+    // cancellation log marker was introduced. A truncated replay is historical
+    // and must not inherit cancellation from the latest state.
+    if (fullReplay && oldG.cancelled && !engine.cancelled(G)) engine.cancelGame(G);
     if (oldG.achievementAnalysis) G.achievementAnalysis = true;
     delete G.pendingMessages;
     return G;
@@ -358,14 +398,30 @@ function advanceDroppedPlayers(G: GameState): GameState {
 }
 
 export async function dropPlayer(G: GameState, playerNum: number): Promise<GameState> {
+    // A second timeout/drop notification can arrive after cancellation. Do not
+    // append another event or otherwise change the persisted terminal state.
+    if (engine.cancelled(G) || G.players[playerNum]?.isDropped) return G;
     automation(G).liveUpdate = false;
     const player = G.players[playerNum];
+    if (!player) throw new Error('Unknown player');
     player.isDropped = true;
 
     G.log.push({
         type: 'event',
         event: `Player ${playerNum} was dropped`,
     });
+
+    // Setup drafts and round 1 are still too early to produce a meaningful
+    // result. round(data) is the raw GameState.round and starts at 1, so both
+    // setup (round <= 0) and the whole first round are covered by this check.
+    if (round(G) <= 1) {
+        G.log.push({
+            type: 'event',
+            event: 'Game cancelled: a player dropped during setup or round 1.',
+            cancellation: true,
+        });
+        return engine.cancelGame(G);
+    }
 
     // Off-turn drops only mark the seat. Automatic play starts when a dropped
     // seat becomes current, including after another player's later setup pick.
@@ -423,6 +479,7 @@ export function logSlice(G: GameState, options?: { player?: number; start?: numb
 }
 
 export function createAnalysis(data: GameState, { to }: { to: number; sourceEnded: boolean }): GameState {
+    if (engine.cancelled(data)) throw new Error('Analysis is disabled for cancelled games');
     if (!Number.isInteger(to) || to < 0 || to > data.log.length) throw new Error('Invalid history position');
     const copy = replay(JSON.parse(JSON.stringify(data)), { to });
     copy.achievementAnalysis = true;
@@ -440,6 +497,7 @@ export async function analysisMove(
     input: Move | SetAnalysisMoney | (Move | SetAnalysisMoney)[],
     player: number
 ): Promise<GameState> {
+    if (engine.cancelled(data)) throw new Error('Analysis is disabled for cancelled games');
     const buffer = Array.isArray(input) ? input : [input];
     if (buffer.some(isAnalysisMoneyCommand)) {
         if (buffer.length !== 1) throw new Error('Analysis money edits must be sent alone');

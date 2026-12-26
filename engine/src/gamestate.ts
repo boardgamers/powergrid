@@ -215,6 +215,8 @@ export enum Phase {
 }
 
 export interface GameState {
+    /** Early-drop cancellation is distinct from a natural GameEnd. */
+    cancelled?: true;
     /** Analysis/simulation branches are never eligible for achievements. */
     achievementAnalysis?: true;
     /** Interactive sandbox cash, initialized once; never attached to live games. */

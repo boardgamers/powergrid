@@ -246,6 +246,7 @@ export function maxStorable(player: Player, resource: ResourceType): number {
 
 export function availableMoves(G: GameState, player: Player): AvailableMoves {
     const moves = {};
+    if (G.cancelled) return moves;
 
     switch (G.phase) {
         case Phase.Auction: {

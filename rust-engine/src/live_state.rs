@@ -530,15 +530,27 @@ pub fn from_live_state_json(
 }
 
 /// Plan ONE complete, saveable Power Grid turn (`Move[]` JSON) for `player_id` starting from `g`.
-/// Stops cleanly at the first committed turn boundary (matching `wrapper.move` + `toSave`).
-pub fn plan_single_turn(g: &GameState, player_id: u8, bot: &dyn Bot, rng: &mut u64) -> Vec<Value> {
+/// Stops cleanly at the first committed turn boundary (matching `engine.ts:2180` + `wrapper.toSave`).
+///
+/// Edge case (`Coarse-keep-5611-6`): in Step 3 / empty-deck states (or when no market-refill event is
+/// pushed to `G.log`), `DiscardPowerPlant` / `DiscardResources` (or `India` `BuyResource`) can transition
+/// directly into the next phase (`Resources` / `Building`) with the SAME `player_id` still current and
+/// `lastLog.type === 'move'`, which leaves `G.newTurn === false` in `engine.ts`! When `allow_phase_carry`
+/// is true and no refill/step/event occurred, we continue planning into the new phase until the turn commits.
+fn plan_single_turn_inner(
+    g: &GameState,
+    player_id: u8,
+    bot: &dyn Bot,
+    rng: &mut u64,
+    allow_phase_carry: bool,
+) -> Vec<Value> {
     let mut sim = g.clone();
-    let start_phase = sim.phase;
+    let mut cur_phase = sim.phase;
     let start_round = sim.round;
     let mut out = Vec::new();
 
     for _ in 0..32 {
-        if sim.phase != start_phase
+        if sim.phase != cur_phase
             || sim.round != start_round
             || !sim.current_players.contains(&player_id)
         {
@@ -551,30 +563,54 @@ pub fn plan_single_turn(g: &GameState, player_id: u8, bot: &dyn Bot, rng: &mut u
         let mv = bot.choose_move(&sim, player_id, rng);
         let mv_json = move_to_json(&sim, &mv);
         let is_pass = matches!(mv, Move::Pass);
-        let is_auction_commit = matches!(
+        let is_commit = matches!(
             mv,
             Move::Bid(_) | Move::ChooseRegion(_) | Move::ChooseColor(_)
         );
         let is_choose_plant = matches!(mv, Move::ChoosePowerPlant(_));
-        let is_discard_plant = matches!(mv, Move::DiscardPowerPlant { .. });
+        let is_discard = matches!(
+            mv,
+            Move::DiscardPowerPlant { .. } | Move::DiscardResources(_)
+        );
+        let is_buy_resource = matches!(mv, Move::BuyResource { .. });
+
+        let cards_before = sim.cards_left;
+        let market_before = (sim.actual_market.len(), sim.future_market.len());
+        let step_before = sim.step;
 
         apply_move(&mut sim, mv, player_id);
         out.push(mv_json);
 
-        // Stop immediately at committed turn boundaries!
-        if is_pass || is_auction_commit {
+        // Stop immediately at explicit committed turn boundaries!
+        if is_pass || is_commit {
             break;
         }
-        // In Power Grid wrapper.ts:
-        // - If ChoosePowerPlant auto-wins (chosen_power_plant becomes None), that purchase commits
-        //   the turn immediately (even if DiscardPowerPlant is prompted next as a separate turn!).
-        // - If ChoosePowerPlant starts a multi-player auction (chosen_power_plant is Some), the
-        //   nominator's opening Bid is part of the same turn buffer.
-        // - DiscardPowerPlant commits immediately unless DiscardResources is required right after.
+        // ChoosePowerPlant auto-win logs a "wins the bid" event -> always commits (`newTurn = true`).
+        // Multi-player ChoosePowerPlant keeps `chosen_power_plant = Some` -> opening Bid is in same buffer.
         if is_choose_plant && sim.chosen_power_plant.is_none() {
             break;
         }
-        if is_discard_plant
+
+        let phase_changed = sim.phase != cur_phase;
+        let drew_or_shifted = sim.cards_left != cards_before
+            || (sim.actual_market.len(), sim.future_market.len()) != market_before
+            || sim.step != step_before;
+
+        // If DiscardPowerPlant / DiscardResources / India BuyResource transitioned to the next phase
+        // with NO market/step event AND the SAME player still current, `engine.ts` keeps `newTurn = false`,
+        // so the turn buffer must continue into the new phase!
+        if allow_phase_carry
+            && phase_changed
+            && (is_discard || is_buy_resource)
+            && !drew_or_shifted
+            && sim.round == start_round
+            && sim.current_players.contains(&player_id)
+        {
+            cur_phase = sim.phase;
+            continue;
+        }
+
+        if is_discard
             && !available_moves(&sim, player_id)
                 .iter()
                 .any(|m| matches!(m, Move::DiscardResources(_)))
@@ -586,29 +622,40 @@ pub fn plan_single_turn(g: &GameState, player_id: u8, bot: &dyn Bot, rng: &mut u
     out
 }
 
-/// Generate up to 3 candidate saveable turn lines (`{"lines": [turn1, turn2, ...]}`) for BGS `/move`.
+pub fn plan_single_turn(g: &GameState, player_id: u8, bot: &dyn Bot, rng: &mut u64) -> Vec<Value> {
+    plan_single_turn_inner(g, player_id, bot, rng, true)
+}
+
+/// Generate candidate saveable turn lines (`{"lines": [turn1, turn2, ...]}`) for BGS `/move`.
 pub fn plan_bot_lines(
     g: &GameState,
     player_id: u8,
     primary_bot: &dyn Bot,
     rng: &mut u64,
 ) -> Vec<Vec<Value>> {
-    let mut lines: Vec<Vec<Value>> = Vec::with_capacity(3);
-    let primary = plan_single_turn(g, player_id, primary_bot, rng);
+    let mut lines: Vec<Vec<Value>> = Vec::with_capacity(5);
+    let primary = plan_single_turn_inner(g, player_id, primary_bot, rng, true);
     if !primary.is_empty() {
         lines.push(primary);
     }
 
+    // If primary carried across a phase boundary (e.g. DiscardPowerPlant -> Resources), also provide
+    // the single-phase prefix as a backup in case an unseen deck/map event commits the turn earlier!
+    let primary_short = plan_single_turn_inner(g, player_id, primary_bot, rng, false);
+    if !primary_short.is_empty() && !lines.contains(&primary_short) {
+        lines.push(primary_short);
+    }
+
     // Safe fallback 1: ValueTableBot
     let vt = ValueTableBot::default();
-    let fb1 = plan_single_turn(g, player_id, &vt, rng);
+    let fb1 = plan_single_turn_inner(g, player_id, &vt, rng, true);
     if !fb1.is_empty() && !lines.contains(&fb1) {
         lines.push(fb1);
     }
 
     // Safe fallback 2: EngineHeuristicBot
     let eh = EngineHeuristicBot;
-    let fb2 = plan_single_turn(g, player_id, &eh, rng);
+    let fb2 = plan_single_turn_inner(g, player_id, &eh, rng, true);
     if !fb2.is_empty() && !lines.contains(&fb2) {
         lines.push(fb2);
     }

@@ -15,7 +15,8 @@ use crate::features::{
     CANDIDATE_DIM, encode_candidate_move, extract_build_candidate_features, extract_set_encoding,
     extract_state_features,
 };
-use crate::nn_v3::PGNetV3;
+use crate::nn_v3::{NeuralV3Evaluator, PGNetV3};
+use crate::search::Evaluator;
 use crate::search::determinize;
 use crate::state::GameState;
 use crate::step::apply_move;
@@ -715,12 +716,107 @@ impl PolicyV3Bot {
     }
 }
 
+/// Evaluate open-outcry (`fastBid=false`) `Bid(min_bid)` vs `Pass` by comparing
+/// winning `chosen` at `min_bid` against passing using `PGNetV3`'s calibrated Value Head + ValueTable anchor.
+fn should_bid_open_outcry(
+    g: &GameState,
+    player_id: u8,
+    chosen: crate::types::Plant,
+    min_bid: u16,
+    net: &PGNetV3,
+    vt_bot: &ValueTableBot,
+) -> bool {
+    let me = player_id as usize;
+    // Build hypothetical post-win state (paying `min_bid` and discarding weakest excess plant if at limit)
+    let mut after_win = g.clone();
+    after_win.players[me].money -= min_bid as i32;
+    after_win.players[me].power_plants.push(chosen);
+    if after_win.map_id == MapId::ParisCustom && after_win.step >= 2 {
+        after_win.players[me].permit_plants.push(chosen.number_x10);
+    }
+    after_win.players[me].recompute_capacities(after_win.map_id);
+    after_win.chosen_power_plant = None;
+    after_win.current_bid = None;
+    after_win.players[me].skip_auction = true;
+
+    let held = after_win.players[me].non_mine_plant_count(after_win.map_id);
+    let limit = if after_win.num_players() == 2 { 4 } else { 3 };
+    if held > limit {
+        let last_idx = after_win.players[me].power_plants.len() - 1;
+        let mut best_state = None;
+        let mut best_v = f64::NEG_INFINITY;
+        for i in 0..last_idx {
+            if after_win.is_uranium_mine(after_win.players[me].power_plants[i]) {
+                continue;
+            }
+            let mut s2 = after_win.clone();
+            s2.players[me].power_plants.remove(i);
+            s2.players[me].recompute_capacities(s2.map_id);
+            s2.players[me].coal_left = s2.players[me]
+                .coal_left
+                .min(s2.players[me].coal_capacity + s2.players[me].hybrid_capacity);
+            s2.players[me].oil_left = s2.players[me].oil_left.min(
+                s2.players[me].oil_capacity
+                    + s2.players[me].hybrid_capacity
+                    + s2.players[me].garbage_oil_hybrid_capacity,
+            );
+            s2.players[me].garbage_left = s2.players[me]
+                .garbage_left
+                .min(s2.players[me].garbage_capacity + s2.players[me].garbage_oil_hybrid_capacity);
+            s2.players[me].uranium_left = s2.players[me]
+                .uranium_left
+                .min(s2.players[me].uranium_capacity);
+            let v = eval_player(&s2, me, &vt_bot.weights);
+            if v > best_v {
+                best_v = v;
+                best_state = Some(s2);
+            }
+        }
+        if let Some(s2) = best_state {
+            after_win = s2;
+        }
+    }
+
+    let mut after_pass = g.clone();
+    apply_move(&mut after_pass, Move::Pass, player_id);
+
+    let ev = NeuralV3Evaluator::new(net.clone(), 0.20);
+    ev.eval_relative(&after_win, player_id) >= ev.eval_relative(&after_pass, player_id)
+}
+
 impl Bot for PolicyV3Bot {
     fn name(&self) -> &str {
         &self.label
     }
 
     fn choose_move(&self, g: &GameState, player_id: u8, _rng: &mut u64) -> Move {
+        // In open-outcry (`fastBid=false`) active auctions, evaluate winning at `min_bid` vs passing
+        // with PGNetV3's Value Head so 0-search policy doesn't overbid `$1` at a time up to full cash!
+        if g.phase == Phase::Auction && !g.options.fast_bid {
+            if let Some(chosen) = g.chosen_power_plant {
+                let legal = available_moves(g, player_id);
+                let has_pass = legal.iter().any(|m| matches!(m, Move::Pass));
+                let min_bid = legal.iter().find_map(|m| match m {
+                    Move::Bid(b) => Some(*b),
+                    _ => None,
+                });
+                if let (true, Some(mb)) = (has_pass, min_bid) {
+                    return if should_bid_open_outcry(
+                        g,
+                        player_id,
+                        chosen,
+                        mb,
+                        &self.net,
+                        &self.vt_bot,
+                    ) {
+                        Move::Bid(mb)
+                    } else {
+                        Move::Pass
+                    };
+                }
+            }
+        }
+
         let acts = generate_macro_actions(g, player_id, &self.vt_bot, 10);
         if acts.is_empty() {
             return Move::Pass;

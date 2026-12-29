@@ -7,7 +7,6 @@ engine/package.json
 **/dist/
 
 # Generated reports and geographic data preserve the generators' formatting.
-ai/strong/handoff/*.json
 viewer/scripts/geography/*.json
 viewer/src/geography/assets/*.json
 viewer/src/geography/names.json

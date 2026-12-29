@@ -6,6 +6,7 @@ Checkout their READMEs:
 
 -   [engine](./engine/README.md)
 -   [viewer](./viewer/README.md)
+-   [ai](./ai/README.md) — AI / bot pointer (Rust AI on private HF repo)
 
 ## Play online at
 

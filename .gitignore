@@ -6,15 +6,6 @@ viewer/public/*.jpeg
 viewer/public/*.png
 .pnpm-store
 
-ai/private-data/
-ai/runs/
-ai/.venv/
-
-source-bundle/
-
-ai/__pycache__/
-ai/strong/__pycache__/
-serving-bundle/
 rust-engine/target/
 rust-engine/corpus/
 rust-engine/runs/

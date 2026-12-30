@@ -197,9 +197,10 @@
                         {{ G.cardsLeft }}
                     </text>
                     <!-- A tap target for touch screens, which never show the card's tooltip:
-                         whether the next card is an initial plant (Recharged's darker card back). -->
+                         whether the next card is an initial plant (Recharged's darker card back),
+                         and the plants known to sit at the bottom of the deck. -->
                     <g
-                        v-if="G.options.variant == 'recharged'"
+                        v-if="hasDeckInfo"
                         class="deck-info-button"
                         data-deck-info
                         role="button"
@@ -225,20 +226,6 @@
                             i
                         </text>
                     </g>
-                    <foreignObject
-                        v-if="deckInfoOpen && G.options.variant == 'recharged'"
-                        x="0"
-                        y="18"
-                        width="130"
-                        height="60"
-                        @click="deckInfoOpen = false"
-                    >
-                        <div xmlns="http://www.w3.org/1999/xhtml" class="deck-info">
-                            <div>{{ G.cardsLeft }} cards left</div>
-                            <div v-if="G.nextCardWeak">The next card is an initial plant</div>
-                            <div v-else>The next card is not an initial plant</div>
-                        </div>
-                    </foreignObject>
                 </template>
             </g>
 
@@ -1042,6 +1029,39 @@
             </div>
         </div>
 
+        <!-- The draw pile's (i): cards left, the next card's back, and the plants known to sit
+             at the bottom of the deck, shown as the market shows them. -->
+        <div v-if="G && deckInfoOpen && hasDeckInfo" class="modal visible" @click.self="deckInfoOpen = false">
+            <div class="modal-content deck-info-modal" role="dialog" aria-label="Draw pile">
+                <span class="close" @click="deckInfoOpen = false">&times;</span>
+                <div class="modal-title">Draw pile</div>
+                <div class="deck-info-line">{{ G.cardsLeft }} cards left</div>
+                <template v-if="G.options.variant == 'recharged'">
+                    <div v-if="G.nextCardWeak" class="deck-info-line">The next card is an initial plant</div>
+                    <div v-else class="deck-info-line">The next card is not an initial plant</div>
+                </template>
+                <template v-if="deckBottom.length">
+                    <div class="deck-info-heading">Bottom of the deck</div>
+                    <svg
+                        class="deck-bottom-cards"
+                        data-deck-bottom
+                        :viewBox="`0 0 ${4 * 68} ${Math.ceil(deckBottom.length / 4) * 48}`"
+                    >
+                        <Card
+                            v-for="(plant, i) in deckBottom"
+                            :key="'bottom' + plant.number"
+                            :targetState="{ x: (i % 4) * 68 + 4, y: Math.floor(i / 4) * 48 + 4 }"
+                            :powerPlant="plant"
+                        />
+                    </svg>
+                    <div v-if="deckShuffled" class="deck-info-note">
+                        The deck was shuffled for Step 3, so these are still in it, shown in plant order.
+                    </div>
+                    <div v-else class="deck-info-note">Top of this group first; the last card is the very bottom.</div>
+                </template>
+            </div>
+        </div>
+
         <!-- Sole-buyer confirmation: choosing a plant when you're the only remaining
              buyer purchases it outright, so confirm before committing. -->
         <div v-if="G && soleBuyerPlant" class="modal visible">
@@ -1369,7 +1389,7 @@ import { resolvePlayerColors, colorText, coloursClash, customPlayerColors } from
 import InlineLog from './InlineLog.vue';
 import { MAX_ANALYSIS_MONEY } from 'powergrid-engine/src/analysis-money';
 import { Vue, Component, Prop, Watch, Provide, ProvideReactive, Ref } from 'vue-property-decorator';
-import { MoveName, ended, playersSortedByScore, reconstructState } from 'powergrid-engine';
+import { MoveName, deckBottomPlants, deckBottomShuffled, ended, playersSortedByScore, reconstructState } from 'powergrid-engine';
 import type { GameState, LogItem, Move, Player } from 'powergrid-engine';
 import { deckBuildText, DeckBuildText } from 'powergrid-engine/src/deckBuildText';
 import { plantLabel } from 'powergrid-engine/src/powerPlants';
@@ -2116,6 +2136,19 @@ export default class Game extends Vue {
     pendingPlanId = '';
     pendingPlanIsCancel = false;
     pendingPlanTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Plants known to sit under the deck, the very bottom card last, in games with the option for it. */
+    get deckBottom(): PowerPlant[] {
+        return this.G?.options.showDeckBottom ? deckBottomPlants(this.G) : [];
+    }
+
+    /** After the Step 3 shuffle the bottom plants are still in the deck, but in no known place. */
+    get deckShuffled(): boolean {
+        return !!this.G && deckBottomShuffled(this.G);
+    }
+
+    get hasDeckInfo(): boolean {
+        return this.G?.options.variant == 'recharged' || this.deckBottom.length > 0;
+    }
 
     get canPlanRound(): boolean {
         return (
@@ -5190,18 +5223,26 @@ text {
 .deck-info-button:focus-visible {
     outline: 2px solid black;
 }
-.deck-info {
-    box-sizing: border-box;
-    height: 100%;
-    padding: 4px 6px;
-    border: 1.5px solid black;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.95);
-    color: black;
-    font-family: Arial, sans-serif;
-    font-size: 12px;
-    line-height: 1.3;
-    cursor: pointer;
+.deck-info-modal {
+    width: 420px;
+    font-size: 16px;
+}
+.deck-info-line {
+    margin: 4px 0;
+}
+.deck-info-heading {
+    margin: 12px 0 6px;
+    font-weight: 700;
+}
+.deck-bottom-cards {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+.deck-info-note {
+    margin-top: 6px;
+    font-size: 13px;
+    color: #444;
 }
 /* Your house skin button and its picker (the same look as the board options beside them). */
 .house-look-button {

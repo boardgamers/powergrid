@@ -172,6 +172,7 @@ export function setup(
     numPlayers: number,
     {
         fastBid = false,
+        showDeckBottom = false,
         map = 'USA',
         variant = 'original',
         showMoney = false,
@@ -566,6 +567,7 @@ export function setup(
             ...(sampleShuffled ? { shuffledSample: true } : {}),
             ...(ecologicalRules ? { fusionEcological } : {}),
             ...(wienFreeGarbage ? { wienFreeGarbage: true } : {}),
+            ...(showDeckBottom ? { showDeckBottom: true } : {}),
             ...(middleEastStep3Card && chosenMap.name == 'Middle East' ? { middleEastStep3Card: true } : {}),
         },
         log: [],

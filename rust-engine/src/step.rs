@@ -162,17 +162,26 @@ fn next_player(g: &mut GameState) {
         if g.chosen_power_plant.is_none() {
             next_player_auction(g, false);
         } else {
-            next_player_clockwise(g);
+            next_bidder(g);
         }
     } else {
         next_player_reverse(g);
     }
 }
 
-fn next_player_clockwise(g: &mut GameState) {
+/// Who comes after a player when bidding goes round the table.
+fn bidder_after(g: &GameState, id: u8) -> u8 {
     let n = g.num_players();
+    if !g.options.turn_order_auctions {
+        return ((id as usize + 1) % n) as u8;
+    }
+    let pos = g.player_order.iter().position(|&p| p == id).unwrap();
+    g.player_order[(pos + 1) % n]
+}
+
+fn next_bidder(g: &mut GameState) {
     loop {
-        let idx = (g.current_players[0] as usize + 1) % n;
+        let idx = bidder_after(g, g.current_players[0]) as usize;
         g.current_players = vec![idx as u8];
         if g.players[idx].is_dropped && g.players.iter().any(|p| !p.is_dropped) {
             g.players[idx].passed = true;
@@ -402,12 +411,11 @@ fn resolve_fast_auction(g: &mut GameState, player_id: u8, bid: u16) {
         let pos = bids.iter().position(|&b| b == highest_bid).unwrap();
         bids.remove(pos);
         let second_highest = *bids.iter().max().unwrap();
-        let n = g.num_players();
         let mut idx = g.auctioning_player.unwrap() as usize;
 
         if highest_bidders.len() > 1 {
             while !highest_bidders.contains(&(idx as u8)) {
-                idx = (idx + 1) % n;
+                idx = bidder_after(g, idx as u8) as usize;
             }
             cost = second_highest;
             winner_id = idx as u8;
@@ -422,7 +430,7 @@ fn resolve_fast_auction(g: &mut GameState, player_id: u8, bid: u16) {
                 {
                     cost = second_highest + 1;
                 }
-                idx = (idx + 1) % n;
+                idx = bidder_after(g, idx as u8) as usize;
             }
         }
     }
@@ -703,7 +711,7 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
             } else {
                 g.current_bid = Some(amount);
                 g.players[pid].bid = amount;
-                next_player_clockwise(g);
+                next_bidder(g);
             }
         }
 
@@ -804,7 +812,7 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                             finish_after_purchase_or_discard(g);
                         }
                     } else {
-                        next_player_clockwise(g);
+                        next_bidder(g);
                     }
                 }
             }

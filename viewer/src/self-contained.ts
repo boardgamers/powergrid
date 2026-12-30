@@ -93,6 +93,7 @@ function launchSelfContained(selector = '#app') {
         alternatePowerPlants: params.get('altdeck') === '1',
         // deck=deck1|deck2|random; altdeck=1 is the legacy Deck 2 switch (Europe/North America only).
         powerPlantDeck: (params.get('deck') || undefined) as PowerPlantDeck | 'random' | undefined,
+        turnOrderAuctions: params.get('turnorder') === '1',
     };
     let gameState = setup(
         Number(params.get('players')) || 6,

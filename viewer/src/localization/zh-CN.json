@@ -1962,6 +1962,7 @@
     "− take back": "− 收回",
     "Money: ${p0}": "资金：${p0}",
     "Determine Turn Order by number of cities built and highest power plant owned": "按已建造城市数量及持有的最高电厂编号确定行动顺序",
+    "Bidding goes in turn order from the player who chose the plant; tied bids are won in the same order": "从选择电厂的玩家开始按行动顺序出价；出价相同时按同一顺序决定",
     "Buy Power Plants from the actual market (minimum bid is power plant number)": "从当前市场购买电厂（最低出价为电厂编号）",
     "Buy Resources in reverse turn order from the resource market": "按行动顺序逆序从资源市场购买资源",
     "Build Cities in reverse turn order paying 10/15/20 plus connection cost": "按行动顺序逆序建造城市，支付10/15/20加连接费",

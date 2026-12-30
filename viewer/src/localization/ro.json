@@ -1962,6 +1962,7 @@
     "− take back": "− retrage",
     "Money: ${p0}": "Bani: ${p0}",
     "Determine Turn Order by number of cities built and highest power plant owned": "Stabiliți ordinea jucătorilor după numărul de orașe construite, apoi după cel mai mare număr al unei centrale deținute",
+    "Bidding goes in turn order from the player who chose the plant; tied bids are won in the same order": "Se licitează în ordinea jucătorilor, începând cu cel care a ales centrala; ofertele egale se decid în aceeași ordine",
     "Buy Power Plants from the actual market (minimum bid is power plant number)": "Cumpărați centrale de pe piața actuală; oferta minimă este numărul centralei",
     "Buy Resources in reverse turn order from the resource market": "Cumpărați resurse de pe piață în ordinea inversă a jucătorilor",
     "Build Cities in reverse turn order paying 10/15/20 plus connection cost": "Construiți în ordinea inversă a jucătorilor, plătind 10/15/20 plus costul conexiunilor",

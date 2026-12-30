@@ -339,6 +339,7 @@ pub struct GameOptions {
     pub map: Option<MapId>, // None means "Random" before resolution
     pub variant: Variant,
     pub fast_bid: bool,
+    pub turn_order_auctions: bool,
     pub show_money: bool,
     pub use_new_recharged_setup: bool,
     pub end_plant_discount_at_step3: bool,
@@ -367,6 +368,7 @@ impl Default for GameOptions {
             map: Some(MapId::Germany),
             variant: Variant::Original,
             fast_bid: false,
+            turn_order_auctions: false,
             show_money: true,
             use_new_recharged_setup: true,
             end_plant_discount_at_step3: false,

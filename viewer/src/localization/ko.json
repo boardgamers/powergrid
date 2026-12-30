@@ -1962,6 +1962,7 @@
     "− take back": "− 회수",
     "Money: ${p0}": "돈: ${p0}",
     "Determine Turn Order by number of cities built and highest power plant owned": "건설한 도시 수로 순서를 정하고, 동률이면 보유한 발전소의 가장 큰 번호로 정합니다",
+    "Bidding goes in turn order from the player who chose the plant; tied bids are won in the same order": "입찰은 발전소를 선택한 플레이어부터 플레이어 순서대로 진행하며, 동점 입찰도 같은 순서로 결정합니다",
     "Buy Power Plants from the actual market (minimum bid is power plant number)": "현재 시장에서 발전소를 구매합니다. 최소 입찰가는 발전소 번호입니다",
     "Buy Resources in reverse turn order from the resource market": "플레이어 역순으로 자원 시장에서 자원을 구매합니다",
     "Build Cities in reverse turn order paying 10/15/20 plus connection cost": "플레이어 역순으로 10/15/20과 연결 비용을 내고 도시에 건설합니다",

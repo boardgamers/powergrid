@@ -1962,6 +1962,7 @@
     "− take back": "− پس گرفتن",
     "Money: ${p0}": "پول: ${p0}",
     "Determine Turn Order by number of cities built and highest power plant owned": "تعیین ترتیب نوبت بر اساس تعداد شهرهای ساخته‌شده و بالاترین شمارهٔ نیروگاه",
+    "Bidding goes in turn order from the player who chose the plant; tied bids are won in the same order": "پیشنهادها به ترتیب نوبت و از بازیکنی که نیروگاه را انتخاب کرده آغاز می‌شود؛ پیشنهادهای برابر نیز با همین ترتیب تعیین می‌شوند",
     "Buy Power Plants from the actual market (minimum bid is power plant number)": "خرید نیروگاه از بازار فعلی (حداقل پیشنهاد برابر شمارهٔ نیروگاه است)",
     "Buy Resources in reverse turn order from the resource market": "خرید منابع از بازار منابع به ترتیب معکوس نوبت",
     "Build Cities in reverse turn order paying 10/15/20 plus connection cost": "ساخت شهرها به ترتیب معکوس نوبت با پرداخت 10/15/20 به‌علاوهٔ هزینهٔ اتصال",

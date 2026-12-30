@@ -1962,6 +1962,7 @@
     "− take back": "− πάρε πίσω",
     "Money: ${p0}": "Χρήματα: ${p0}",
     "Determine Turn Order by number of cities built and highest power plant owned": "Καθορίστε τη σειρά των παικτών με βάση τον αριθμό πόλεων και, σε ισοπαλία, τον μεγαλύτερο αριθμό σταθμού",
+    "Bidding goes in turn order from the player who chose the plant; tied bids are won in the same order": "Οι προσφορές γίνονται με τη σειρά των παικτών, αρχίζοντας από όποιον επέλεξε το εργοστάσιο· οι ισόπαλες προσφορές κρίνονται με την ίδια σειρά",
     "Buy Power Plants from the actual market (minimum bid is power plant number)": "Αγοράστε σταθμούς από την τρέχουσα αγορά· η ελάχιστη προσφορά ισούται με τον αριθμό του σταθμού",
     "Buy Resources in reverse turn order from the resource market": "Αγοράστε πόρους από την αγορά με αντίστροφη σειρά παικτών",
     "Build Cities in reverse turn order paying 10/15/20 plus connection cost": "Χτίστε με αντίστροφη σειρά παικτών, πληρώνοντας 10/15/20 συν το κόστος σύνδεσης",

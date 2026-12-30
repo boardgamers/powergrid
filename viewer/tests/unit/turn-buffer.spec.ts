@@ -439,12 +439,23 @@ describe('turn-buffer', () => {
                 // The server holds the whole state, and it is a perfectly legal move.
                 expect(() => engineMove(clone(G), pass, seat), 'legal on the full state').to.not.throw();
 
-                // The player's own copy cannot carry it — and NOT because it is illegal.
+                // The player's own copy cannot preview it faithfully, and NOT because it
+                // is illegal. Two engine behaviours meet the same requirement: the move
+                // must be sent, and no preview of it may be shown.
                 const mine = stripSecret(clone(G), seat);
-                const { applied, failure } = replayTurnBuffer(mine, [pass], seat);
+                const { state, applied, failure } = replayTurnBuffer(mine, [pass], seat);
 
-                expect(applied, 'the replay drops it').to.deep.equal([]);
-                expect(engineRefusedIt(failure), 'but the engine never refused it').to.be.false;
+                if (applied.length === 0) {
+                    // Engines before 2.0.45 threw while reaching for the stripped bids.
+                    expect(engineRefusedIt(failure), 'the engine never refused it').to.be.false;
+                } else {
+                    // Since 2.0.45 a nomination with no remaining bidder is cancelled, and
+                    // with the bids stripped this copy sees none, so it "cancels" an
+                    // auction the server will award. That preview commits, and the viewer
+                    // only adopts tentative previews, so it waits for the server instead.
+                    expect(applied, 'the replay carries only the pass').to.deep.equal([pass]);
+                    expect(state.newTurn, 'the bogus preview commits, so it is never shown').to.not.equal(false);
+                }
                 return;
             }
             G = moveAI(G, seat);

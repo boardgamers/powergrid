@@ -47,6 +47,8 @@ export type PowerPlantDeck = SingleDeck | 'shuffled' | 'shuffledUnique';
 
 export interface GameOptions {
     fastBid?: boolean;
+    // The viewer lists the plants put under the deck. Off, players have to remember them, as at a real table.
+    showDeckBottom?: boolean;
     // 'Random' picks one of the maps available for the variant at setup; the
     // resolved map name is what gets stored in the game state's options.
     map?: MapName | 'Random';

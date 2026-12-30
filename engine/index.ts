@@ -1,5 +1,6 @@
 export { availableMoves, AvailableMoves } from './src/available-moves';
 export * from './src/choice-revisions';
+export { deckBottomPlants, deckBottomShuffled } from './src/deck-history';
 export {
     currentPlayers,
     ended,

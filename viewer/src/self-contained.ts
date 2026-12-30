@@ -90,6 +90,7 @@ function launchSelfContained(selector = '#app') {
         randomizeMap: params.get('randomize') === '1',
         chooseRegions: params.get('regions') === '1',
         chooseColors: params.get('colors') === '1',
+        showDeckBottom: params.get('deckbottom') === '1',
         alternatePowerPlants: params.get('altdeck') === '1',
         // deck=deck1|deck2|random; altdeck=1 is the legacy Deck 2 switch (Europe/North America only).
         powerPlantDeck: (params.get('deck') || undefined) as PowerPlantDeck | 'random' | undefined,
@@ -140,6 +141,21 @@ function launchSelfContained(selector = '#app') {
 
     for (const player of gameState.players) {
         if (player.id != playerIndex) player.isAI = true;
+    }
+
+    // Dev: ?autoplay=step3 lets every seat play by bot until Step 3 begins, to see the draw pile then
+    // (with ?deckbottom=1, the plants shuffled back into it).
+    if (params.get('autoplay') === 'step3') {
+        for (let n = 0; n < 20000 && !engineEnded(gameState) && gameState.step < 3; n++) {
+            const idx = gameState.players.findIndex((p) => p.availableMoves);
+            if (idx < 0) break;
+            try {
+                gameState = engineMoveAI(gameState, idx);
+            } catch (e) {
+                console.warn('autoplay stopped:', e);
+                break;
+            }
+        }
     }
 
     // Dev: ?autoplay=permit lets every seat play by bot until this seat holds a plant waiting for its permit in

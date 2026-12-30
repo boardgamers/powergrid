@@ -1120,69 +1120,84 @@
             </div>
         </div>
 
+        <!-- Final standings: one row per player, so any number of players fits a phone. -->
         <div v-if="G && gameEnded(G)" :class="['modal', { visible: endScoreVisible }]">
-            <div class="modal-content">
+            <div class="modal-content result-modal">
                 <span class="close" @click="endScoreVisible = false">&times;</span>
                 <div class="modal-title">Final Score</div>
                 <div class="table-scroll">
-                    <table class="final-score-table">
-                        <tr>
-                            <th><div>Player</div></th>
-                            <th v-for="player in sortedPlayers" :key="'FS' + player.id">
-                                <div
-                                    :style="{
-                                        backgroundColor: playerColors[player.id],
-                                        color: colorText(playerColors[player.id]),
-                                    }"
-                                >
-                                    {{ player.name }}
-                                </div>
-                            </th>
-                        </tr>
-                        <tr data-final-place>
-                            <td>Place</td>
-                            <td v-for="player in sortedPlayers" :key="'FP' + player.id">
-                                <div>{{ placeLabel(player) }}</div>
-                            </td>
-                        </tr>
-                        <tr v-for="(cat, i) in ['Cities Powered', 'Money', 'Total Cities']" :key="'FC_' + cat">
-                            <td>{{ cat }}</td>
-                            <td v-for="player in sortedPlayers" :key="'FS' + player.id + i">
-                                <div>
-                                    {{ i == 0 ? player.citiesPowered : i == 1 ? player.money : player.cities.length }}
-                                </div>
-                            </td>
-                        </tr>
+                    <table class="result-table standings-table">
+                        <thead>
+                            <tr>
+                                <th>Place</th>
+                                <th class="result-player">Player</th>
+                                <th>Cities Powered</th>
+                                <th>Money</th>
+                                <th>Total Cities</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr
+                                v-for="player in sortedPlayers"
+                                :key="'FS' + player.id"
+                                :class="{ 'result-winner': finalRanking(player).ranking == 1 }"
+                            >
+                                <td data-final-place class="result-place">{{ placeLabel(player) }}</td>
+                                <td class="result-player">
+                                    <span
+                                        class="result-chip"
+                                        :data-bgs-player="player.id"
+                                        :title="player.name"
+                                        :style="{
+                                            backgroundColor: playerColors[player.id],
+                                            color: colorText(playerColors[player.id]),
+                                        }"
+                                        >{{ player.name }}</span
+                                    >
+                                </td>
+                                <td>{{ player.citiesPowered }}</td>
+                                <td>{{ player.money }}</td>
+                                <td>{{ player.cities.length }}</td>
+                            </tr>
+                        </tbody>
                     </table>
                 </div>
             </div>
         </div>
 
+        <!-- Game stats: a row per statistic and a column per player, with the labels pinned
+             while the players scroll sideways on narrow screens. -->
         <div v-if="G && gameEnded(G)" :class="['modal', { visible: spendingVisible }]">
-            <div class="modal-content">
+            <div class="modal-content result-modal">
                 <span class="close" @click="spendingVisible = false">&times;</span>
-                <div class="modal-title">Spending</div>
+                <div class="modal-title">Game Stats</div>
                 <div class="table-scroll">
-                    <table class="spending-table">
-                        <tr>
-                            <th><div>Player</div></th>
-                            <th v-for="player in sortedPlayers" :key="'FS' + player.id">
-                                <div
-                                    :style="{
-                                        backgroundColor: playerColors[player.id],
-                                        color: colorText(playerColors[player.id]),
-                                    }"
-                                >
-                                    {{ player.name }}
-                                </div>
-                            </th>
-                        </tr>
-                        <tr v-for="row in spendingRows" :key="'FC_' + row.label">
-                            <td>{{ row.label }}</td>
-                            <td v-for="player in sortedPlayers" :key="'FS' + player.id + row.label">
-                                <div>{{ row.value(player) }}</div>
-                            </td>
-                        </tr>
+                    <table class="result-table stats-table">
+                        <thead>
+                            <tr>
+                                <th class="result-label"></th>
+                                <th v-for="player in sortedPlayers" :key="'GS' + player.id">
+                                    <span
+                                        class="result-chip"
+                                        :data-bgs-player="player.id"
+                                        :title="player.name"
+                                        :style="{
+                                            backgroundColor: playerColors[player.id],
+                                            color: colorText(playerColors[player.id]),
+                                        }"
+                                        >{{ player.name }}</span
+                                    >
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="row in spendingRows" :key="'GS_' + row.label">
+                                <td class="result-label">{{ row.label }}</td>
+                                <td v-for="player in sortedPlayers" :key="'GS' + player.id + row.label">
+                                    {{ row.value(player) }}
+                                </td>
+                            </tr>
+                        </tbody>
                     </table>
                 </div>
             </div>
@@ -5066,36 +5081,74 @@ text {
     }
 }
 
-.final-score-table,
-.spending-table {
-    margin: auto;
-    border: 1px solid black;
+// The post-game popups: compact, readable tables in the board's sans-serif type.
+.result-modal {
+    width: 720px;
+    font-family: Arial, sans-serif;
+}
+.result-table {
+    margin: 0 auto;
+    border-collapse: collapse;
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
 
-    tr {
-        td,
-        th {
-            border: 1px solid black;
-            text-align: center;
-            overflow: hidden;
-            text-overflow: ellipsis;
-
-            div {
-                width: 120px;
-                line-height: 38px;
-            }
-        }
-
-        td:first-child,
-        th:first-child {
-            position: sticky;
-            left: 0;
-            background-color: #fefefe;
-            box-shadow: 2px 0 3px -1px rgba(0, 0, 0, 0.3);
-
-            div {
-                width: 250px;
-            }
-        }
+    th,
+    td {
+        padding: 7px 10px;
+        text-align: center;
+        border-bottom: 1px solid #ddd;
+        white-space: nowrap;
+    }
+    th {
+        font-size: 13px;
+        font-weight: 700;
+        color: #444;
+        white-space: normal;
+        vertical-align: bottom;
+    }
+    tbody tr:nth-child(even) td {
+        background-color: #f6f6f6;
+    }
+    .result-chip {
+        display: inline-block;
+        max-width: 140px;
+        padding: 3px 8px;
+        border-radius: 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        vertical-align: middle;
+        font-weight: 700;
+        font-size: 14px;
+    }
+}
+.standings-table {
+    .result-player {
+        text-align: left;
+    }
+    .result-place {
+        font-weight: 700;
+    }
+    .result-winner td {
+        background-color: #fff6cc !important;
+    }
+}
+.stats-table {
+    .result-label {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        min-width: 120px;
+        max-width: 170px;
+        white-space: normal;
+        text-align: left;
+        font-weight: 700;
+        font-size: 13px;
+        background-color: #fefefe;
+        box-shadow: 2px 0 3px -2px rgba(0, 0, 0, 0.25);
+    }
+    tbody tr:nth-child(even) .result-label {
+        background-color: #f6f6f6;
     }
 }
 
@@ -5106,29 +5159,23 @@ text {
         padding: 10px;
     }
 
-    .final-score-table,
-    .spending-table {
-        tr {
-            td,
-            th {
-                div {
-                    width: auto;
-                    min-width: 60px;
-                    padding: 0 6px;
-                    line-height: 32px;
-                }
-            }
+    .result-table {
+        font-size: 14px;
 
-            td:first-child,
-            th:first-child {
-                div {
-                    width: auto;
-                    min-width: 0;
-                    max-width: 38vw;
-                    text-align: left;
-                }
-            }
+        th,
+        td {
+            padding: 6px 5px;
         }
+        .result-chip {
+            max-width: 84px;
+            font-size: 13px;
+            padding: 2px 6px;
+        }
+    }
+    .stats-table .result-label {
+        min-width: 86px;
+        max-width: 104px;
+        font-size: 12px;
     }
 
     .payment-table {

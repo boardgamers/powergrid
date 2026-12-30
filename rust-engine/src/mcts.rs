@@ -119,11 +119,11 @@ pub fn generate_macro_actions(
             // 1. Pass (0 builds)
             push_plan(Move::Pass, g);
 
-            // 2. Cheapest chain & Heuristic-best chain (lengths 1..=6)
+            // 2. Cheapest chain & Heuristic-best chain (lengths 1..=8 so 2p / cash-rich endgames can jump 7-8 cities!)
             for cheapest_mode in [true, false] {
                 let mut sim = g.clone();
                 let mut first_mv: Option<Move> = None;
-                for _ in 0..6 {
+                for _ in 0..8 {
                     if sim.phase != Phase::Building
                         || sim.current_players.first().copied() != Some(pid)
                     {
@@ -409,6 +409,41 @@ fn evaluate_leaf_v3(
     if g.phase == Phase::GameEnd {
         return (terminal_values(g), None);
     }
+    // Exact terminal evaluation once the final Building phase has ended into final Bureaucracy!
+    if g.phase == Phase::Bureaucracy
+        && g.players
+            .iter()
+            .any(|p| p.cities_count >= g.cities_to_end_game)
+    {
+        let n = g.num_players();
+        let mut keys = [(0u8, i32::MIN, 0u8); MAX_PLAYERS];
+        let mut best = (0u8, i32::MIN, 0u8);
+        for i in 0..n {
+            let p = &g.players[i];
+            let pow = if !p.passed {
+                let mut tmp = p.clone();
+                tmp.power_plants
+                    .retain(|pp| p.power_plants_not_used.contains(&pp.number_x10));
+                tmp.cities_count = 25;
+                p.cities_powered
+                    .saturating_add(crate::step::calculate_max_cities_powered(g, &tmp))
+                    .min(p.cities_count)
+            } else {
+                p.cities_powered.min(p.cities_count)
+            };
+            keys[i] = (pow, p.money, p.cities_count);
+            if keys[i] > best {
+                best = keys[i];
+            }
+        }
+        let winners = (0..n).filter(|&i| keys[i] == best).count().max(1) as f64;
+        let mut out = [0.0; MAX_PLAYERS];
+        for i in 0..n {
+            let ws = if keys[i] == best { 1.0 / winners } else { 0.0 };
+            out[i] = ws + (keys[i].0 as f64) * 0.002 + (keys[i].1 as f64) * 0.00005;
+        }
+        return (out, None);
+    }
     let sf = extract_state_features(g);
     let n = g.num_players();
     let actor = g.current_players.first().copied().unwrap_or(0) as usize;
@@ -684,12 +719,61 @@ impl MctsBot {
     }
 }
 
+/// Exact final-round Building solver: once ANY player has already triggered `GameEnd`
+/// (`cities_count >= cities_to_end_game`), no future auctions or fuel buys exist — so maximizing
+/// `(final_powered_cities, remaining_money)` reduces to building cheapest cities up to our exact
+/// currently-fueled powerable capacity (never passing with spare cash while under-built, and never
+/// wasting tiebreak cash beyond powerable capacity!).
+fn exact_triggered_endgame_build(g: &GameState, player_id: u8) -> Option<Move> {
+    if g.phase != Phase::Building {
+        return None;
+    }
+    if !g
+        .players
+        .iter()
+        .any(|p| p.cities_count >= g.cities_to_end_game)
+    {
+        return None;
+    }
+    let legal = available_moves(g, player_id);
+    let cur_pow = crate::step::calculate_max_cities_powered(g, &g.players[player_id as usize]);
+    let mut best_build: Option<(u16, u8, Move)> = None;
+    for mv in &legal {
+        if let Move::Build { city_id, price, .. } = *mv {
+            let mut sim = g.clone();
+            apply_move(&mut sim, mv.clone(), player_id);
+            let next_pow =
+                crate::step::calculate_max_cities_powered(&sim, &sim.players[player_id as usize]);
+            if next_pow > cur_pow {
+                let key = (price, city_id);
+                if best_build
+                    .as_ref()
+                    .map(|(p, c, _)| key < (*p, *c))
+                    .unwrap_or(true)
+                {
+                    best_build = Some((price, city_id, mv.clone()));
+                }
+            }
+        }
+    }
+    if let Some((_, _, mv)) = best_build {
+        Some(mv)
+    } else if legal.iter().any(|m| matches!(m, Move::Pass)) {
+        Some(Move::Pass)
+    } else {
+        legal.into_iter().next()
+    }
+}
+
 impl Bot for MctsBot {
     fn name(&self) -> &str {
         &self.label
     }
 
     fn choose_move(&self, g: &GameState, player_id: u8, rng: &mut u64) -> Move {
+        if let Some(mv) = exact_triggered_endgame_build(g, player_id) {
+            return mv;
+        }
         let ranked = self.search_root(g, player_id, rng);
         ranked
             .first()
@@ -790,6 +874,9 @@ impl Bot for PolicyV3Bot {
     }
 
     fn choose_move(&self, g: &GameState, player_id: u8, _rng: &mut u64) -> Move {
+        if let Some(mv) = exact_triggered_endgame_build(g, player_id) {
+            return mv;
+        }
         // In open-outcry (`fastBid=false`) active auctions, evaluate winning at `min_bid` vs passing
         // with PGNetV3's Value Head so 0-search policy doesn't overbid `$1` at a time up to full cash!
         if g.phase == Phase::Auction && !g.options.fast_bid {

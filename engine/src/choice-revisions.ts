@@ -57,7 +57,9 @@ export function restorePowering(G: GameState, seat: number): void {
     G.uraniumSupply -= choice.uraniumLeft - p.uraniumLeft;
     Object.assign(p, choice, { powerPlantsNotUsed: [...choice.powerPlantsNotUsed], passed: false });
     (G.revisedPowering ??= {})[seat] = round;
-    G.currentPlayers = G.playerOrder.filter((id) => !G.players[id].passed && !G.players[id].isDropped);
+    G.currentPlayers = G.playerOrder.filter(
+        (id) => !G.players[id].passed && !(G.players[id].isDropped && !G.options.droppedPlayAI)
+    );
 }
 
 // Each player's powering is independent until the last Pass resolves upkeep. Drop

@@ -284,6 +284,7 @@ describe('wrapper (tentative turns)', () => {
         // moves that spans TWO turns (Resources, then Building). It must not commit
         // both for one time increment.
         const platform = new Platform(2, 'wrapper-test-boundary');
+        platform.saved.options.droppedPlayAI = false;
         inRound2(platform.saved);
         const A = platform.saved.currentPlayers[0];
         const B = 1 - A;
@@ -725,8 +726,39 @@ describe('wrapper (tentative turns)', () => {
         expect(result.players[result.currentPlayers[0]].availableMoves).to.not.be.null;
     });
 
+    it('plays dropped players immediately with the built-in heuristic AI and keeps them active', async () => {
+        let G = await wrapper.init(3, [], { map: 'Germany', variant: 'recharged', fastBid: true }, 'drop-play-ai');
+        for (let t = 0; t < 120 && G.round === 1; t++) G = wrapper.moveAI(G, G.currentPlayers[0]);
+        expect(G.round).to.equal(2);
+        expect(G.options.droppedPlayAI).to.equal(true);
+
+        const dropped = G.currentPlayers[0];
+        const movesBefore = G.log.filter((e) => e.type === 'move' && e.player === dropped).length;
+        G = await wrapper.dropPlayer(G, dropped);
+        expect(G.players[dropped].isDropped).to.equal(true);
+        expect(G.currentPlayers).to.not.include(dropped);
+        const movesAfterDrop = G.log.filter((e) => e.type === 'move' && e.player === dropped).length;
+        expect(movesAfterDrop, 'dropped player acts immediately on drop').to.be.greaterThan(movesBefore);
+
+        // Advance through multiple human turns; the dropped player must keep playing automatically in subsequent phases.
+        for (let step = 0; step < 30 && !wrapper.ended(G); step++) {
+            const seat = G.currentPlayers[0];
+            expect(G.players[seat].isDropped, 'control never stops on a dropped seat').to.equal(false);
+            G = wrapper.moveAI(G, seat);
+        }
+        const movesLater = G.log.filter((e) => e.type === 'move' && e.player === dropped).length;
+        expect(movesLater, 'dropped player keeps playing in later turns').to.be.greaterThan(movesAfterDrop);
+
+        const replayed = wrapper.replay(cloneDeep(G));
+        expect(replayed.log).to.have.length(G.log.length);
+        expect(replayed.phase).to.equal(G.phase);
+        expect(replayed.players.map((p) => [p.money, p.cities.length, p.isDropped])).to.deep.equal(
+            G.players.map((p) => [p.money, p.cities.length, p.isDropped])
+        );
+    });
+
     function fastBidAuction(seed: string): GameState {
-        const G = setup(3, { map: 'Germany', fastBid: true }, seed);
+        const G = setup(3, { map: 'Germany', fastBid: true, droppedPlayAI: false }, seed);
         G.round = 2;
         G.players.forEach((player) => (player.powerPlants = [getPowerPlant(4)]));
         G.currentPlayers.forEach((seat) => (G.players[seat].availableMoves = availableMoves(G, G.players[seat])));
@@ -766,7 +798,9 @@ describe('wrapper (tentative turns)', () => {
     });
 
     it('does not consume the Recharged discount when its nomination is cancelled', async () => {
-        let G = inRound2(setup(3, { map: 'Germany', variant: 'recharged', fastBid: true }, 'cancel-discount'));
+        let G = inRound2(
+            setup(3, { map: 'Germany', variant: 'recharged', fastBid: true, droppedPlayAI: false }, 'cancel-discount')
+        );
         const auctioneer = G.currentPlayers[0];
         const plant = G.actualMarket[0].number;
         const market = G.actualMarket.map((powerPlant) => powerPlant.number);
@@ -958,7 +992,10 @@ describe('wrapper (tentative turns)', () => {
             return copy;
         };
         expect(withoutClocks(replayed)).to.deep.equal(withoutClocks(G));
-        expect(replayed.players.map((player) => player.isDropped)).to.deep.equal([true, false, true]);
+        const expectedDropped = [false, false, false];
+        expectedDropped[auctioneer] = true;
+        expectedDropped[droppedBidder] = true;
+        expect(replayed.players.map((player) => player.isDropped)).to.deep.equal(expectedDropped);
         expect(replayed.log).to.have.length(G.log.length);
         expect(wrapper.toSave(replayed)).to.equal(replayed);
     });
@@ -987,7 +1024,7 @@ describe('wrapper (tentative turns)', () => {
 
     it('does not let a dropped bid change the second-price scan', async () => {
         const resolve = async (droppedBid: number) => {
-            let G = setup(4, { map: 'Germany', fastBid: true }, 'drop-second-price-scan');
+            let G = setup(4, { map: 'Germany', fastBid: true, droppedPlayAI: false }, 'drop-second-price-scan');
             G.round = 2;
             G.players.forEach((player) => (player.powerPlants = [getPowerPlant(4)]));
             G.currentPlayers.forEach((seat) => (G.players[seat].availableMoves = availableMoves(G, G.players[seat])));
@@ -1023,7 +1060,11 @@ describe('wrapper (tentative turns)', () => {
 
     it('preserves a restored discount and the market when cancellation advances beyond Resources', async () => {
         let G = inRound2(
-            setup(3, { map: 'Germany', variant: 'recharged', fastBid: true }, 'cancel-discount-resources')
+            setup(
+                3,
+                { map: 'Germany', variant: 'recharged', fastBid: true, droppedPlayAI: false },
+                'cancel-discount-resources'
+            )
         );
         const auctioneer = G.currentPlayers[0];
         const plant = G.actualMarket[0].number;

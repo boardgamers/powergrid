@@ -1,6 +1,7 @@
 import assert from 'assert';
 import { cloneDeep, isEqual, range } from 'lodash';
 import seedrandom from 'seedrandom';
+import { chooseHeuristicMove } from './ai-heuristic';
 import { applyAnalysisMoney, isAnalysisMoneyCommand } from './analysis-money';
 import {
     agedCheese,
@@ -193,6 +194,7 @@ export function setup(
         wienFreeGarbage = false,
         middleEastStep3Card = true,
         turnOrderAuctions = false,
+        droppedPlayAI = true,
     }: GameOptions,
     seed?: string,
     forceDeck?: PowerPlant[],
@@ -571,6 +573,7 @@ export function setup(
             ...(wienFreeGarbage ? { wienFreeGarbage: true } : {}),
             ...(showDeckBottom ? { showDeckBottom: true } : {}),
             ...(middleEastStep3Card && chosenMap.name == 'Middle East' ? { middleEastStep3Card: true } : {}),
+            ...(droppedPlayAI ? { droppedPlayAI: true } : {}),
         },
         log: [],
         hiddenLog: [],
@@ -961,7 +964,7 @@ export function move(
                 G.minimunBid = Math.floor(move.data);
             }
 
-            const notPassed = G.players.filter((p) => !p.skipAuction && !p.isDropped);
+            const notPassed = G.players.filter((p) => !p.skipAuction && !isSkippedDropped(G, p));
             if (notPassed.length == 1) {
                 G.log.push({
                     type: 'move',
@@ -1010,7 +1013,7 @@ export function move(
 
                 if (G.options.fastBid) {
                     G.currentPlayers = G.playerOrder.filter(
-                        (p) => !G.players[p].skipAuction && !G.players[p].isDropped
+                        (p) => !G.players[p].skipAuction && !isSkippedDropped(G, G.players[p])
                     );
                 }
             }
@@ -1126,7 +1129,7 @@ export function move(
                             addPowerPlant(G);
                         }
 
-                        if (G.players.some((p) => !p.skipAuction && !p.isDropped)) {
+                        if (G.players.some((p) => !p.skipAuction && !isSkippedDropped(G, p))) {
                             nextPlayerAuction(G);
                         } else {
                             if (G.auctionSkips == G.players.length && G.map.name == 'Baden-Württemberg') {
@@ -1176,7 +1179,9 @@ export function move(
                         } else {
                             player.passed = true;
 
-                            const notPassed = G.players.filter((p) => !p.passed && !p.skipAuction && !p.isDropped);
+                            const notPassed = G.players.filter(
+                                (p) => !p.passed && !p.skipAuction && !isSkippedDropped(G, p)
+                            );
                             if (notPassed.length == 1) {
                                 const winningPlayer = notPassed[0];
                                 endAuction(G, winningPlayer, winningPlayer.bid);
@@ -1184,16 +1189,16 @@ export function move(
                                 if (
                                     (countHeldPowerPlants(G, winningPlayer) > 4 ||
                                         (G.players.length > 2 && countHeldPowerPlants(G, winningPlayer) > 3)) &&
-                                    !winningPlayer.isDropped
+                                    !isSkippedDropped(G, winningPlayer)
                                 ) {
                                     setCurrentPlayer(G, winningPlayer.id);
                                 } else {
                                     refillMarketAfterPurchase(G);
 
-                                    if (G.players.some((p) => !p.skipAuction && !p.isDropped)) {
+                                    if (G.players.some((p) => !p.skipAuction && !isSkippedDropped(G, p))) {
                                         G.players.forEach((p) => {
                                             p.bid = 0;
-                                            p.passed = p.isDropped;
+                                            p.passed = isSkippedDropped(G, p);
                                         });
 
                                         nextPlayerAuction(G, true);
@@ -1227,9 +1232,9 @@ export function move(
                         G.chosenSide = undefined;
                     }
 
-                    if (G.players.filter((p) => !p.passed && !p.isDropped).length == 0) {
+                    if (G.players.filter((p) => !p.passed && !isSkippedDropped(G, p)).length == 0) {
                         G.players.forEach((p) => {
-                            p.passed = p.isDropped;
+                            p.passed = isSkippedDropped(G, p);
                         });
                         G.phase = Phase.Building;
 
@@ -1244,7 +1249,10 @@ export function move(
 
                         setCurrentPlayer(G, G.playerOrder[G.players.length - 1]);
 
-                        if (G.players[G.currentPlayers[0]].isDropped && G.players.some((p) => !p.isDropped)) {
+                        if (
+                            isSkippedDropped(G, G.players[G.currentPlayers[0]]) &&
+                            G.players.some((p) => !isSkippedDropped(G, p))
+                        ) {
                             G.players[G.currentPlayers[0]].passed = true;
                             nextPlayerReverse(G);
                         }
@@ -1264,7 +1272,7 @@ export function move(
                 case Phase.Building: {
                     player.passed = true;
 
-                    if (G.players.filter((p) => !p.passed && !p.isDropped).length == 0) {
+                    if (G.players.filter((p) => !p.passed && !isSkippedDropped(G, p)).length == 0) {
                         const maxCities = Math.max(...G.players.map((p) => p.cities.length));
                         if (G.step == 1) {
                             // Step 1 is single-occupancy, so the sum of player city
@@ -1335,7 +1343,7 @@ export function move(
                             G.log.push({ type: 'event', event: 'Game Ended!' });
                         } else {
                             G.players.forEach((p) => {
-                                p.passed = p.isDropped;
+                                p.passed = isSkippedDropped(G, p);
                                 // ParisCustom (permits): a plant still waiting for its permit is not offered.
                                 p.powerPlantsNotUsed = p.powerPlants
                                     .filter((pp) => !awaitsPermit(p, pp))
@@ -1343,7 +1351,7 @@ export function move(
                             });
                             G.phase = Phase.Bureaucracy;
                             G.currentPlayers = G.playerOrder.filter(
-                                (p) => !G.players[p].passed && !G.players[p].isDropped
+                                (p) => !G.players[p].passed && !isSkippedDropped(G, G.players[p])
                             );
 
                             if (G.map.name == 'India') {
@@ -1410,7 +1418,7 @@ export function move(
                         player.targetCitiesPowered = 0;
                     }
 
-                    if (G.players.filter((p) => !p.passed && !p.isDropped).length == 0) {
+                    if (G.players.filter((p) => !p.passed && !isSkippedDropped(G, p)).length == 0) {
                         // Australia: the uranium-mine market resolves once everyone
                         // has finished Bureaucracy. Players sell in REVERSE turn order
                         // — the player last in turn order sells first, getting first
@@ -1684,7 +1692,7 @@ export function move(
                         }
 
                         G.players.forEach((p) => {
-                            p.passed = p.isDropped;
+                            p.passed = isSkippedDropped(G, p);
                         });
                         G.auctionSkips = 0;
 
@@ -1713,7 +1721,9 @@ export function move(
                             toResourcesPhase(G);
                         }
                     } else {
-                        G.currentPlayers = G.playerOrder.filter((p) => !G.players[p].passed && !G.players[p].isDropped);
+                        G.currentPlayers = G.playerOrder.filter(
+                            (p) => !G.players[p].passed && !isSkippedDropped(G, G.players[p])
+                        );
                     }
 
                     break;
@@ -1813,10 +1823,10 @@ export function move(
 
                 G.players.forEach((p) => {
                     p.bid = 0;
-                    p.passed = p.isDropped;
+                    p.passed = isSkippedDropped(G, p);
                 });
 
-                if (G.players.some((p) => !p.skipAuction && !p.isDropped)) {
+                if (G.players.some((p) => !p.skipAuction && !isSkippedDropped(G, p))) {
                     nextPlayerAuction(G, true);
                 } else {
                     toResourcesPhase(G);
@@ -1852,10 +1862,10 @@ export function move(
                     refillMarketAfterPurchase(G);
                     G.players.forEach((p) => {
                         p.bid = 0;
-                        p.passed = p.isDropped;
+                        p.passed = isSkippedDropped(G, p);
                     });
 
-                    if (G.players.some((p) => !p.skipAuction && !p.isDropped)) {
+                    if (G.players.some((p) => !p.skipAuction && !isSkippedDropped(G, p))) {
                         nextPlayerAuction(G, true);
                     } else {
                         toResourcesPhase(G);
@@ -1905,10 +1915,10 @@ export function move(
                 refillMarketAfterPurchase(G);
                 G.players.forEach((p) => {
                     p.bid = 0;
-                    p.passed = p.isDropped;
+                    p.passed = isSkippedDropped(G, p);
                 });
 
-                if (G.players.some((p) => !p.skipAuction && !p.isDropped)) {
+                if (G.players.some((p) => !p.skipAuction && !isSkippedDropped(G, p))) {
                     nextPlayerAuction(G, true);
                 } else {
                     toResourcesPhase(G);
@@ -2231,153 +2241,27 @@ function updateClocks(G: GameState, ts?: number) {
 }
 
 export function moveAI(G: GameState, playerNumber: number): GameState {
-    const player = G.players[playerNumber];
-    const availableMoves = player.availableMoves;
-    let chosenMove: Move = { name: MoveName.Pass, data: true };
-
-    switch (G.phase) {
-        case Phase.RegionSelection: {
-            if (availableMoves?.ChooseRegion && availableMoves.ChooseRegion.length > 0) {
-                chosenMove = { name: MoveName.ChooseRegion, data: chooseRandom(availableMoves.ChooseRegion) };
-            }
-
-            break;
-        }
-
-        case Phase.ColorSelection: {
-            if (availableMoves?.ChooseColor && availableMoves.ChooseColor.length > 0) {
-                chosenMove = { name: MoveName.ChooseColor, data: chooseRandom(availableMoves.ChooseColor) };
-            }
-
-            break;
-        }
-
-        case Phase.Auction: {
-            if (availableMoves?.ChoosePowerPlant) {
-                if (
-                    !availableMoves.Pass ||
-                    (Math.random() > 0.5 && player.money - availableMoves.ChoosePowerPlant[0] >= 20)
-                ) {
-                    chosenMove = {
-                        name: MoveName.ChoosePowerPlant,
-                        data: chooseRandom(availableMoves.ChoosePowerPlant),
-                    };
-                } else {
-                    chosenMove = { name: MoveName.Pass, data: true };
-                }
-            } else if (availableMoves?.Bid) {
-                if (
-                    !availableMoves.Pass ||
-                    (availableMoves.Bid.length > 0 &&
-                        Math.random() > 0.5 &&
-                        player.money - availableMoves?.Bid[0] >= 15)
-                ) {
-                    if (G.options.fastBid) {
-                        const bid = Math.floor((Math.random() * availableMoves.Bid.length) / 2);
-                        chosenMove = { name: MoveName.Bid, data: availableMoves?.Bid[bid] };
-                    } else {
-                        chosenMove = { name: MoveName.Bid, data: availableMoves?.Bid[0] };
-                    }
-                } else {
-                    chosenMove = { name: MoveName.Pass, data: true };
-                }
-            } else if (availableMoves?.DiscardPowerPlant) {
-                // Pick from the offered candidates: the oldest-held plant can be an
-                // Australia uranium mine or the just-bought plant, neither of which
-                // is legal to discard — and dropPlayer() replays this prompt via
-                // moveAI, so an illegal pick would throw inside the drop path.
-                chosenMove = { name: MoveName.DiscardPowerPlant, data: Math.min(...availableMoves.DiscardPowerPlant) };
-            } else if (availableMoves?.DiscardResources) {
-                chosenMove = { name: MoveName.DiscardResources, data: chooseRandom(availableMoves.DiscardResources) };
-            }
-
-            break;
-        }
-
-        case Phase.Resources: {
-            if (availableMoves?.BuyResource && player.money > 20) {
-                const buyCoal = availableMoves.BuyResource.find((r) => r.resource == ResourceType.Coal);
-                const buyOil = availableMoves.BuyResource.find((r) => r.resource == ResourceType.Oil);
-                const buyGarbage = availableMoves.BuyResource.find((r) => r.resource == ResourceType.Garbage);
-                const buyUranium = availableMoves.BuyResource.find((r) => r.resource == ResourceType.Uranium);
-
-                const garbageOilTank = player.garbageOilHybridCapacity ?? 0;
-
-                if (buyCoal && player.coalLeft < (player.coalCapacity + player.hybridCapacity) / 2) {
-                    chosenMove = { name: MoveName.BuyResource, data: buyCoal };
-                } else if (
-                    buyOil &&
-                    player.oilLeft < (player.oilCapacity + player.hybridCapacity + garbageOilTank) / 2
-                ) {
-                    chosenMove = { name: MoveName.BuyResource, data: buyOil };
-                } else if (buyGarbage && player.garbageLeft < (player.garbageCapacity + garbageOilTank) / 2) {
-                    chosenMove = { name: MoveName.BuyResource, data: buyGarbage };
-                } else if (buyUranium && player.uraniumLeft < player.uraniumCapacity / 2) {
-                    chosenMove = { name: MoveName.BuyResource, data: buyUranium };
-                }
-            }
-
-            break;
-        }
-
-        case Phase.Building: {
-            // Seed the sum: reduce() with no initial value throws on an empty array, so a
-            // plant-less player would crash the auto-play path instead of scoring zero capacity.
-            const capacity = player.powerPlants.map((pp) => pp.citiesPowered).reduce((a, b) => a + b, 0);
-
-            if (availableMoves?.Build && (player.money >= 30 || capacity > player.cities.length)) {
-                // Sort a copy: `availableMoves` is `player.availableMoves`, which lives on the
-                // game state and is served to clients — choosing a move must not reorder it.
-                const minPrice = [...availableMoves.Build].sort((a, b) => a.price - b.price)[0].price;
-                const cheapestCities = availableMoves.Build.filter((x) => x.price == minPrice);
-                chosenMove = { name: MoveName.Build, data: chooseRandom(cheapestCities) };
-            }
-
-            break;
-        }
-
-        case Phase.Bureaucracy: {
-            if (
-                availableMoves?.UsePowerPlant &&
-                (!availableMoves.Pass || player.cities.length > player.citiesPowered)
-            ) {
-                chosenMove = {
-                    name: MoveName.UsePowerPlant,
-                    // Sorted on a copy, for the same reason as Build above.
-                    data: [...availableMoves.UsePowerPlant].sort((a, b) => {
-                        if (hasCheeseCellar(G)) {
-                            // SwitzerlandCustom: burn aged cheese first; leave fresh cheese plants to rest and ripen.
-                            const rank = (m: typeof a) =>
-                                m.agedSpent ? 0 : m.resourcesSpent.includes(ResourceType.Garbage) ? 2 : 1;
-                            if (rank(a) != rank(b)) return rank(a) - rank(b);
-                        }
-                        return a.citiesPowered - b.citiesPowered;
-                    })[0],
-                };
-            }
-
-            break;
-        }
-    }
+    const chosenMove = chooseHeuristicMove(G, playerNumber);
 
     // Stamp the move so the per-player clocks keep advancing across auto-played
     // turns (bots, and dropped players auto-played by dropPlayer). Without this the
     // clock chain breaks: no clock starts, so the next human to move sits on an
     // un-started clock showing zero. Reading the wall clock is safe here — moveAI is
-    // a live move generator that is never re-run on replay (it is already
-    // non-deterministic via chooseRandom), and the timestamp it produces is written
-    // into the log, so replays re-apply the recorded value.
+    // a live move generator that is never re-run on replay, and the timestamp it
+    // produces is written into the log, so replays re-apply the recorded value.
     return move(G, { ...chosenMove, time: Date.now() }, playerNumber);
-}
-
-function chooseRandom(moves: any[]) {
-    return moves[Math.floor(Math.random() * moves.length)];
 }
 
 // True when no active player has any city left they could build in, whatever their money:
 // every option is priced 9999 (taken, unreachable, or a jump into an occupied city).
 export function noPlayerCanBuild(G: GameState): boolean {
-    return G.players.filter((p) => !p.isDropped).every((p) => buildOptions(G, p).every((c) => c.price >= 9999));
+    return G.players
+        .filter((p) => !isSkippedDropped(G, p))
+        .every((p) => buildOptions(G, p).every((c) => c.price >= 9999));
+}
+
+function isSkippedDropped(G: GameState, p: Player): boolean {
+    return p.isDropped && !G.options.droppedPlayAI;
 }
 
 export function cancelled(G: GameState): boolean {
@@ -2644,9 +2528,9 @@ function noticeStrike(G: GameState, plant: PowerPlant): void {
 export function applyTribute(G: GameState): void {
     const t = G.map.tribute;
     if (!t) return;
-    const owners = G.players.filter((p) => !p.isDropped && p.cities.some((c) => c.name === t.city));
+    const owners = G.players.filter((p) => !isSkippedDropped(G, p) && p.cities.some((c) => c.name === t.city));
     if (!owners.length) return;
-    const others = (owner: Player) => G.players.filter((p) => p !== owner && !p.isDropped);
+    const others = (owner: Player) => G.players.filter((p) => p !== owner && !isSkippedDropped(G, p));
     for (const owner of owners) {
         const name = owner.name ?? `Player ${owner.id}`;
         let total = 0;
@@ -3454,6 +3338,7 @@ export function reconstructionOptions(options: GameOptions, log: LogItem[] = [])
         shuffledSample: options.shuffledSample ?? false,
         legacyEcological: options.fusionEcological === undefined,
         middleEastStep3Card: options.middleEastStep3Card ?? false,
+        droppedPlayAI: options.droppedPlayAI ?? false,
         ...(wienFreeGarbage ? { wienFreeGarbage: true } : {}),
     };
 }
@@ -3609,7 +3494,7 @@ function toResourcesPhase(G: GameState, preservePlantDiscount = false) {
 
     G.players.forEach((p) => {
         p.bid = 0;
-        p.passed = p.isDropped;
+        p.passed = isSkippedDropped(G, p);
     });
 
     G.players.forEach((p) => {
@@ -3702,7 +3587,7 @@ export function endAuction(G: GameState, winningPlayer: Player, bid: number) {
         G.map.name == 'Manhattan' &&
         G.options.variant == 'recharged' &&
         usedPlantDiscount &&
-        !winningPlayer.isDropped
+        !isSkippedDropped(G, winningPlayer)
     ) {
         G.discountBonusPlayer = winningPlayer.id;
     } else {
@@ -3756,7 +3641,7 @@ function setPlayerOrder(G: GameState) {
 function setCurrentPlayer(G: GameState, playerNum: number) {
     G.currentPlayers = [playerNum];
 
-    if (G.players[playerNum].isDropped && G.players.some((p) => !p.isDropped)) {
+    if (isSkippedDropped(G, G.players[playerNum]) && G.players.some((p) => !isSkippedDropped(G, p))) {
         G.players[playerNum].passed = true;
         nextPlayer(G);
     }
@@ -3783,7 +3668,7 @@ function bidderAfter(G: GameState, playerNum: number): number {
 function nextBidder(G: GameState) {
     G.currentPlayers = [bidderAfter(G, G.currentPlayers[0])];
 
-    if (G.players[G.currentPlayers[0]].isDropped && G.players.some((p) => !p.isDropped)) {
+    if (isSkippedDropped(G, G.players[G.currentPlayers[0]]) && G.players.some((p) => !isSkippedDropped(G, p))) {
         G.players[G.currentPlayers[0]].passed = true;
         G.players[G.currentPlayers[0]].skipAuction = true;
         nextBidder(G);
@@ -3791,7 +3676,7 @@ function nextBidder(G: GameState) {
 
     if (
         (G.players[G.currentPlayers[0]].skipAuction || G.players[G.currentPlayers[0]].passed) &&
-        G.players.some((p) => !p.skipAuction && !p.passed && !p.isDropped)
+        G.players.some((p) => !p.skipAuction && !p.passed && !isSkippedDropped(G, p))
     ) {
         nextBidder(G);
     }
@@ -3801,7 +3686,7 @@ function nextPlayerReverse(G: GameState) {
     const index = G.playerOrder.indexOf(G.currentPlayers[0]);
     G.currentPlayers = [G.playerOrder[(index - 1 + G.players.length) % G.players.length]];
 
-    if (G.players[G.currentPlayers[0]].isDropped && G.players.some((p) => !p.isDropped)) {
+    if (isSkippedDropped(G, G.players[G.currentPlayers[0]]) && G.players.some((p) => !isSkippedDropped(G, p))) {
         G.players[G.currentPlayers[0]].passed = true;
         nextPlayerReverse(G);
     }
@@ -3819,12 +3704,15 @@ function nextPlayerAuction(G: GameState, reset = false) {
     G.currentPlayers = [playerNum];
     const player = G.players[playerNum];
 
-    if (player.isDropped) {
+    if (isSkippedDropped(G, player)) {
         player.passed = true;
         player.skipAuction = true;
     }
 
-    if ((player.skipAuction || player.passed) && G.players.some((p) => !p.skipAuction && !p.passed && !p.isDropped)) {
+    if (
+        (player.skipAuction || player.passed) &&
+        G.players.some((p) => !p.skipAuction && !p.passed && !isSkippedDropped(G, p))
+    ) {
         nextPlayerAuction(G);
     }
 }
@@ -3897,7 +3785,7 @@ function fastAuction(G: GameState, player: Player, bid: number) {
         );
         G.hiddenLog = [];
 
-        const eligibleBidders = G.players.filter((p) => !p.isDropped && p.bid > 0);
+        const eligibleBidders = G.players.filter((p) => !isSkippedDropped(G, p) && p.bid > 0);
         if (eligibleBidders.length === 0) {
             // Every bidder left (or only dropped seats bid). Cancel this nomination
             // rather than awarding its plant to somebody who is no longer playing.
@@ -3937,9 +3825,9 @@ function fastAuction(G: GameState, player: Player, bid: number) {
             G.auctionPreviousCard39Bought = undefined;
             G.players.forEach((p) => {
                 p.bid = 0;
-                p.passed = p.isDropped;
+                p.passed = isSkippedDropped(G, p);
             });
-            if (G.players.some((p) => !p.skipAuction && !p.isDropped)) {
+            if (G.players.some((p) => !p.skipAuction && !isSkippedDropped(G, p))) {
                 nextPlayerAuction(G, true);
             } else {
                 // The cancelled nomination did not use the discount. Carry it into the
@@ -3992,16 +3880,16 @@ function fastAuction(G: GameState, player: Player, bid: number) {
         if (
             (countHeldPowerPlants(G, winningPlayer) > 4 ||
                 (G.players.length > 2 && countHeldPowerPlants(G, winningPlayer) > 3)) &&
-            !winningPlayer.isDropped
+            !isSkippedDropped(G, winningPlayer)
         ) {
             setCurrentPlayer(G, winningPlayer.id);
         } else {
             refillMarketAfterPurchase(G);
 
-            if (G.players.some((p) => !p.skipAuction && !p.isDropped)) {
+            if (G.players.some((p) => !p.skipAuction && !isSkippedDropped(G, p))) {
                 G.players.forEach((p) => {
                     p.bid = 0;
-                    p.passed = p.isDropped;
+                    p.passed = isSkippedDropped(G, p);
                 });
 
                 nextPlayerAuction(G, true);

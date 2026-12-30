@@ -91,6 +91,11 @@ fn resupply_uranium_mine(g: &mut GameState, count: u8) {
     }
 }
 
+#[inline]
+fn is_skipped_dropped(g: &GameState, p: &crate::state::PlayerState) -> bool {
+    p.is_dropped && !g.options.dropped_play_ai
+}
+
 fn apply_tribute(g: &mut GameState) {
     let Some(tribute) = g.board.tribute.clone() else {
         return;
@@ -98,7 +103,8 @@ fn apply_tribute(g: &mut GameState) {
     let n = g.num_players();
     let owners: Vec<usize> = (0..n)
         .filter(|&i| {
-            !g.players[i].is_dropped && ((g.players[i].cities_mask >> tribute.city_id) & 1) == 1
+            !is_skipped_dropped(g, &g.players[i])
+                && ((g.players[i].cities_mask >> tribute.city_id) & 1) == 1
         })
         .collect();
     if owners.is_empty() {
@@ -107,7 +113,7 @@ fn apply_tribute(g: &mut GameState) {
     for owner in owners {
         if g.step == 1 {
             for other in 0..n {
-                if other == owner || g.players[other].is_dropped {
+                if other == owner || is_skipped_dropped(g, &g.players[other]) {
                     continue;
                 }
                 let amount = (tribute.collect as i32).min(g.players[other].money);
@@ -116,7 +122,7 @@ fn apply_tribute(g: &mut GameState) {
             }
         } else {
             for other in 0..n {
-                if other == owner || g.players[other].is_dropped {
+                if other == owner || is_skipped_dropped(g, &g.players[other]) {
                     continue;
                 }
                 let amount = (tribute.pay as i32).min(g.players[owner].money);
@@ -151,7 +157,9 @@ pub fn set_player_order(g: &mut GameState) {
 
 fn set_current_player(g: &mut GameState, player_id: u8) {
     g.current_players = vec![player_id];
-    if g.players[player_id as usize].is_dropped && g.players.iter().any(|p| !p.is_dropped) {
+    if is_skipped_dropped(g, &g.players[player_id as usize])
+        && g.players.iter().any(|p| !is_skipped_dropped(g, p))
+    {
         g.players[player_id as usize].passed = true;
         next_player(g);
     }
@@ -183,7 +191,9 @@ fn next_bidder(g: &mut GameState) {
     loop {
         let idx = bidder_after(g, g.current_players[0]) as usize;
         g.current_players = vec![idx as u8];
-        if g.players[idx].is_dropped && g.players.iter().any(|p| !p.is_dropped) {
+        if is_skipped_dropped(g, &g.players[idx])
+            && g.players.iter().any(|p| !is_skipped_dropped(g, p))
+        {
             g.players[idx].passed = true;
             g.players[idx].skip_auction = true;
             continue;
@@ -191,7 +201,7 @@ fn next_bidder(g: &mut GameState) {
         if (g.players[idx].skip_auction || g.players[idx].passed)
             && g.players
                 .iter()
-                .any(|p| !p.skip_auction && !p.passed && !p.is_dropped)
+                .any(|p| !p.skip_auction && !p.passed && !is_skipped_dropped(g, p))
         {
             continue;
         }
@@ -206,7 +216,9 @@ fn next_player_reverse(g: &mut GameState) {
         let pos = g.player_order.iter().position(|&id| id == cur).unwrap();
         let next_id = g.player_order[(pos + n - 1) % n];
         g.current_players = vec![next_id];
-        if g.players[next_id as usize].is_dropped && g.players.iter().any(|p| !p.is_dropped) {
+        if is_skipped_dropped(g, &g.players[next_id as usize])
+            && g.players.iter().any(|p| !is_skipped_dropped(g, p))
+        {
             g.players[next_id as usize].passed = true;
             continue;
         }
@@ -228,8 +240,9 @@ fn next_player_auction(g: &mut GameState, reset: bool) {
             g.player_order[(pos + 1) % n]
         };
         g.current_players = vec![next_id];
+        let skip_dropped = !g.options.dropped_play_ai;
         let pl = &mut g.players[next_id as usize];
-        if pl.is_dropped {
+        if pl.is_dropped && skip_dropped {
             pl.passed = true;
             pl.skip_auction = true;
         }
@@ -237,7 +250,7 @@ fn next_player_auction(g: &mut GameState, reset: bool) {
         if skip
             && g.players
                 .iter()
-                .any(|p| !p.skip_auction && !p.passed && !p.is_dropped)
+                .any(|p| !p.skip_auction && !p.passed && !is_skipped_dropped(g, p))
         {
             continue;
         }
@@ -263,6 +276,7 @@ fn end_auction(g: &mut GameState, winner_id: u8, bid: u16) {
     let variant = g.variant;
 
     {
+        let skip_dropped = !g.options.dropped_play_ai;
         let winner = &mut g.players[winner_id as usize];
         winner.power_plants.push(chosen);
         winner.money -= bid as i32;
@@ -272,7 +286,7 @@ fn end_auction(g: &mut GameState, winner_id: u8, bid: u16) {
         if map_id == MapId::Manhattan
             && variant == Variant::Recharged
             && used_plant_discount
-            && !winner.is_dropped
+            && !(winner.is_dropped && skip_dropped)
         {
             g.discount_bonus_player = Some(winner_id);
         } else {
@@ -294,9 +308,10 @@ fn to_resources_phase(g: &mut GameState, preserve_plant_discount: bool) {
     if g.map_id == MapId::BadenWuerttemberg || g.round == 1 {
         set_player_order(g);
     }
+    let skip_dropped = !g.options.dropped_play_ai;
     for p in &mut g.players {
         p.bid = 0;
-        p.passed = p.is_dropped;
+        p.passed = p.is_dropped && skip_dropped;
         p.skip_auction = false;
     }
     g.discount_bonus_player = None;
@@ -346,11 +361,15 @@ fn to_resources_phase(g: &mut GameState, preserve_plant_discount: bool) {
 
 fn finish_after_purchase_or_discard(g: &mut GameState) {
     refill_market_after_purchase(g);
+    let skip_dropped = !g.options.dropped_play_ai;
     for p in &mut g.players {
         p.bid = 0;
-        p.passed = p.is_dropped;
+        p.passed = p.is_dropped && skip_dropped;
     }
-    if g.players.iter().any(|p| !p.skip_auction && !p.is_dropped) {
+    if g.players
+        .iter()
+        .any(|p| !p.skip_auction && !is_skipped_dropped(g, p))
+    {
         next_player_auction(g, true);
     } else {
         to_resources_phase(g, false);
@@ -371,7 +390,7 @@ fn resolve_fast_auction(g: &mut GameState, player_id: u8, bid: u16) {
     let eligible_bidders: Vec<u8> = g
         .players
         .iter()
-        .filter(|p| !p.is_dropped && p.bid > 0)
+        .filter(|p| !is_skipped_dropped(g, p) && p.bid > 0)
         .map(|p| p.id)
         .collect();
     if eligible_bidders.is_empty() {
@@ -381,11 +400,15 @@ fn resolve_fast_auction(g: &mut GameState, player_id: u8, bid: u16) {
         g.chosen_power_plant = None;
         g.current_bid = None;
         g.auctioning_player = None;
+        let skip_dropped = !g.options.dropped_play_ai;
         for p in &mut g.players {
             p.bid = 0;
-            p.passed = p.is_dropped;
+            p.passed = p.is_dropped && skip_dropped;
         }
-        if g.players.iter().any(|p| !p.skip_auction && !p.is_dropped) {
+        if g.players
+            .iter()
+            .any(|p| !p.skip_auction && !is_skipped_dropped(g, p))
+        {
             next_player_auction(g, true);
         } else {
             let preserve_discount = g.plant_discount_active;
@@ -439,7 +462,8 @@ fn resolve_fast_auction(g: &mut GameState, player_id: u8, bid: u16) {
 
     let winner = &g.players[winner_id as usize];
     let held = winner.non_mine_plant_count(g.map_id);
-    let over_limit = (held > 4 || (g.num_players() > 2 && held > 3)) && !winner.is_dropped;
+    let over_limit =
+        (held > 4 || (g.num_players() > 2 && held > 3)) && !is_skipped_dropped(g, winner);
     if over_limit {
         set_current_player(g, winner_id);
     } else {
@@ -487,7 +511,7 @@ fn discard_down_to_storable(g: &mut GameState, player_id: usize, resource: Resou
 fn no_player_can_build(g: &GameState) -> bool {
     g.players
         .iter()
-        .filter(|p| !p.is_dropped)
+        .filter(|p| !is_skipped_dropped(g, p))
         .all(|p| build_options(g, p).iter().all(|c| c.price >= 9999))
 }
 
@@ -672,7 +696,7 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
             let not_passed: Vec<u8> = g
                 .players
                 .iter()
-                .filter(|p| !p.skip_auction && !p.is_dropped)
+                .filter(|p| !p.skip_auction && !is_skipped_dropped(g, p))
                 .map(|p| p.id)
                 .collect();
             if not_passed.len() == 1 {
@@ -697,7 +721,8 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                     .iter()
                     .copied()
                     .filter(|&id| {
-                        !g.players[id as usize].skip_auction && !g.players[id as usize].is_dropped
+                        !g.players[id as usize].skip_auction
+                            && !is_skipped_dropped(g, &g.players[id as usize])
                     })
                     .collect();
             }
@@ -764,7 +789,10 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                         add_power_plant(g);
                     }
 
-                    if g.players.iter().any(|p| !p.skip_auction && !p.is_dropped) {
+                    if g.players
+                        .iter()
+                        .any(|p| !p.skip_auction && !is_skipped_dropped(g, p))
+                    {
                         next_player_auction(g, false);
                     } else {
                         if g.auction_skips as usize == g.num_players()
@@ -795,7 +823,7 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                     let not_passed: Vec<u8> = g
                         .players
                         .iter()
-                        .filter(|p| !p.passed && !p.skip_auction && !p.is_dropped)
+                        .filter(|p| !p.passed && !p.skip_auction && !is_skipped_dropped(g, p))
                         .map(|p| p.id)
                         .collect();
                     if not_passed.len() == 1 {
@@ -804,8 +832,8 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                         end_auction(g, winner_id, wbid);
                         let winner = &g.players[winner_id as usize];
                         let held = winner.non_mine_plant_count(g.map_id);
-                        let over_limit =
-                            (held > 4 || (g.num_players() > 2 && held > 3)) && !winner.is_dropped;
+                        let over_limit = (held > 4 || (g.num_players() > 2 && held > 3))
+                            && !is_skipped_dropped(g, winner);
                         if over_limit {
                             set_current_player(g, winner_id);
                         } else {
@@ -832,9 +860,13 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                     g.chosen_side = None;
                 }
 
-                if g.players.iter().all(|p| p.passed || p.is_dropped) {
+                if g.players
+                    .iter()
+                    .all(|p| p.passed || is_skipped_dropped(g, p))
+                {
+                    let skip_dropped = !g.options.dropped_play_ai;
                     for p in &mut g.players {
-                        p.passed = p.is_dropped;
+                        p.passed = p.is_dropped && skip_dropped;
                     }
                     g.phase = Phase::Building;
                     if g.middle_east_step2_next {
@@ -845,8 +877,8 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                     }
                     let last = *g.player_order.last().unwrap();
                     set_current_player(g, last);
-                    if g.players[g.current_players[0] as usize].is_dropped
-                        && g.players.iter().any(|p| !p.is_dropped)
+                    if is_skipped_dropped(g, &g.players[g.current_players[0] as usize])
+                        && g.players.iter().any(|p| !is_skipped_dropped(g, p))
                     {
                         let cid = g.current_players[0] as usize;
                         g.players[cid].passed = true;
@@ -865,7 +897,10 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
 
             Phase::Building => {
                 g.players[pid].passed = true;
-                if g.players.iter().all(|p| p.passed || p.is_dropped) {
+                if g.players
+                    .iter()
+                    .all(|p| p.passed || is_skipped_dropped(g, p))
+                {
                     let max_cities = g.players.iter().map(|p| p.cities_count).max().unwrap_or(0);
                     if g.step == 1 {
                         let total_built: usize =
@@ -909,8 +944,9 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                             }
                         }
                     } else {
+                        let skip_dropped = !g.options.dropped_play_ai;
                         for p in &mut g.players {
-                            p.passed = p.is_dropped;
+                            p.passed = p.is_dropped && skip_dropped;
                             p.power_plants_not_used = p
                                 .power_plants
                                 .iter()
@@ -924,7 +960,8 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                             .iter()
                             .copied()
                             .filter(|&id| {
-                                !g.players[id as usize].passed && !g.players[id as usize].is_dropped
+                                !g.players[id as usize].passed
+                                    && !is_skipped_dropped(g, &g.players[id as usize])
                             })
                             .collect();
 
@@ -964,7 +1001,10 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                 }
                 g.players[pid] = pl;
 
-                if g.players.iter().all(|p| p.passed || p.is_dropped) {
+                if g.players
+                    .iter()
+                    .all(|p| p.passed || is_skipped_dropped(g, p))
+                {
                     end_bureaucracy_round(g);
                 } else {
                     g.current_players = g
@@ -972,7 +1012,8 @@ pub fn apply_move(g: &mut GameState, mv: Move, player_id: u8) {
                         .iter()
                         .copied()
                         .filter(|&id| {
-                            !g.players[id as usize].passed && !g.players[id as usize].is_dropped
+                            !g.players[id as usize].passed
+                                && !is_skipped_dropped(g, &g.players[id as usize])
                         })
                         .collect();
                 }
@@ -1403,8 +1444,9 @@ fn end_bureaucracy_round(g: &mut GameState) {
     if g.map_id != MapId::BadenWuerttemberg {
         set_player_order(g);
     }
+    let skip_dropped = !g.options.dropped_play_ai;
     for p in &mut g.players {
-        p.passed = p.is_dropped;
+        p.passed = p.is_dropped && skip_dropped;
     }
     g.auction_skips = 0;
 

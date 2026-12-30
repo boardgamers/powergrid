@@ -39,6 +39,7 @@ pub fn parse_options_from_saved_state(data: &Value) -> GameOptions {
         variant,
         fast_bid: opts["fastBid"].as_bool().unwrap_or(false),
         turn_order_auctions: opts["turnOrderAuctions"].as_bool().unwrap_or(false),
+        dropped_play_ai: opts["droppedPlayAI"].as_bool().unwrap_or(false),
         show_money: opts["showMoney"].as_bool().unwrap_or(false),
         use_new_recharged_setup: opts["useNewRechargedSetup"].as_bool().unwrap_or(false),
         end_plant_discount_at_step3: opts["endPlantDiscountAtStep3"].as_bool().unwrap_or(false),

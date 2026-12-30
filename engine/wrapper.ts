@@ -391,9 +391,12 @@ function advanceDroppedPlayers(G: GameState): GameState {
             throw new Error(`Dropped players are still current after ${MAX_AUTO_MOVES} auto-played moves`);
         // Use the engine directly: wrapper.moveAI would recursively run this
         // automation and credit time increments to an abandoned seat.
-        G = G.players[seat].availableMoves?.[MoveName.Pass]
-            ? engine.move(G, { name: MoveName.Pass, data: true }, seat)
-            : engine.moveAI(G, seat);
+        // With `droppedPlayAI` (default on new games), dropped seats are immediately
+        // played by the built-in heuristic AI (`engine.moveAI`) rather than blindly passing.
+        G =
+            !G.options.droppedPlayAI && G.players[seat].availableMoves?.[MoveName.Pass]
+                ? engine.move(G, { name: MoveName.Pass, data: true }, seat)
+                : engine.moveAI(G, seat);
     }
 }
 

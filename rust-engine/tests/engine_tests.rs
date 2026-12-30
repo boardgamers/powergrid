@@ -76,6 +76,7 @@ fn fast_auction_ignores_dropped_bids_and_cancels_without_eligible_bidders() {
         GameOptions {
             map: Some(MapId::Germany),
             fast_bid: true,
+            dropped_play_ai: false,
             ..Default::default()
         },
         "fast-auction-drops",
@@ -119,6 +120,7 @@ fn fast_auction_ignores_dropped_bids_and_cancels_without_eligible_bidders() {
         GameOptions {
             map: Some(MapId::Germany),
             fast_bid: true,
+            dropped_play_ai: false,
             ..Default::default()
         },
         "fast-auction-no-eligible-bidders",
@@ -166,6 +168,7 @@ fn fast_auction_dropped_bid_does_not_change_second_price_scan() {
             GameOptions {
                 map: Some(MapId::Germany),
                 fast_bid: true,
+                dropped_play_ai: false,
                 ..Default::default()
             },
             "fast-auction-second-price-scan",

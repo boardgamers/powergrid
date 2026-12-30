@@ -414,6 +414,7 @@ fn main() {
                             Variant::Recharged
                         };
                         let fast_bid = (g_global % 10) < 7;
+                        let turn_order_auctions = (g_global % 4) == 0;
                         let deck = if (g_global % 5) < 3 {
                             DeckMode::Standard
                         } else {
@@ -426,6 +427,7 @@ fn main() {
                                 map: Some(map_id),
                                 variant,
                                 fast_bid,
+                                turn_order_auctions,
                                 power_plant_deck: Some(deck),
                                 ..Default::default()
                             },

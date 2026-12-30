@@ -20,3 +20,6 @@ docs/releases/*.json
 rust-engine/scripts/
 rust-engine/data/
 rust-engine/tests/fixtures/
+rust-engine/target/
+rust-engine/runs/
+rust-engine/corpus/

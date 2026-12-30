@@ -380,11 +380,8 @@ pub fn eval_player(g: &GameState, pid: usize, w: &ValueWeights) -> f64 {
         score -= shortfall * w.low_cash_penalty * (1.0 - progress);
     }
 
-    // 2. Built cities
-    let cities = p.cities_count as f64;
-    score += cities * lerp(w.city_early, w.city_late);
-
-    // 3. Plant portfolio capacity & map-aware fuel efficiency
+    // 2 & 3. Plant portfolio capacity & map-aware fuel efficiency (computed before cities so we
+    // distinguish powerable/covered cities from unpowerable overbuilds!)
     let mut total_cap: u8 = 0;
     let mut fuel_cost_sum = 0.0;
     let mut wind_count: u8 = 0;
@@ -415,13 +412,18 @@ pub fn eval_player(g: &GameState, pid: usize, w: &ValueWeights) -> f64 {
         score += (alpine as f64) * w.special_city_bonus * 0.75;
     }
 
-    let useful_cap = (total_cap as f64).min(target + 1.0);
+    let cities = p.cities_count as f64;
+    let cap_f = total_cap as f64;
+    let covered_cities = cities.min(cap_f);
+    // Allow building up to 3 cities ahead of plant capacity for cheap Step-1/2 positioning,
+    // while zeroing out far-excess unpowerable cities (> cap + 3) so bots never build 18 cities with cap 5!
+    let effective_cities = cities.min(cap_f + 3.0);
+    score += effective_cities * lerp(w.city_early, w.city_late);
+    score += covered_cities * w.unused_capacity_urgency;
+
+    let useful_cap = cap_f.min(target + 1.0);
     score += useful_cap * lerp(w.plant_cap_early, w.plant_cap_late);
     score -= fuel_cost_sum * w.fuel_cost_penalty * (1.0 - 0.5 * progress);
-
-    // Encourage building cities up to our plant capacity (prevents stalling on houses!)
-    let covered_cities = cities.min(total_cap as f64);
-    score += covered_cities * w.unused_capacity_urgency;
 
     // 4. Currently powerable cities (fueled & built)
     let powerable_now = if g.phase == Phase::Bureaucracy && !p.passed {
@@ -494,6 +496,41 @@ pub fn eval_position(g: &GameState, pid: u8, w: &ValueWeights) -> f64 {
         return outcome + margin;
     }
 
+    // Suicide-trigger guard: strongly penalize triggering GameEnd when far behind in powered cities,
+    // and reward triggering when strictly ahead!
+    let endgame_triggered = g
+        .players
+        .iter()
+        .any(|pl| pl.cities_count >= g.cities_to_end_game);
+    let endgame_adj =
+        if endgame_triggered && matches!(g.phase, Phase::Building | Phase::Bureaucracy) {
+            let pow_of = |idx: usize| -> i32 {
+                let pl = &g.players[idx];
+                if g.phase == Phase::Bureaucracy && !pl.passed {
+                    let extra = calculate_max_cities_powered_remaining(g, pl);
+                    pl.cities_powered.saturating_add(extra).min(pl.cities_count) as i32
+                } else {
+                    calculate_max_cities_powered(g, pl) as i32
+                }
+            };
+            let my_p = pow_of(me);
+            let mut best_opp_p = -1i32;
+            for i in 0..g.num_players() {
+                if i != me {
+                    best_opp_p = best_opp_p.max(pow_of(i));
+                }
+            }
+            if my_p > best_opp_p {
+                40.0 + ((my_p - best_opp_p) as f64) * 25.0
+            } else if my_p + 2 <= best_opp_p {
+                -40.0 + ((my_p - best_opp_p) as f64) * 25.0
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        };
+
     let my_v = eval_player(g, me, w);
     let mut best_opp = f64::NEG_INFINITY;
     let mut sum_opp = 0.0;
@@ -515,7 +552,7 @@ pub fn eval_position(g: &GameState, pid: u8, w: &ValueWeights) -> f64 {
         0.0
     };
     let opp_ref = w.leader_weight * best_opp + (1.0 - w.leader_weight) * mean_opp;
-    my_v - opp_ref
+    my_v - opp_ref + endgame_adj
 }
 
 /// Exact Bureaucracy subset solver:
@@ -525,9 +562,21 @@ fn choose_exact_bureaucracy_move(g: &GameState, pid: u8, w: &ValueWeights) -> (M
     let marginal = compute_marginal_fuel_costs(g, &g.players[pid as usize]);
     let target = (g.cities_to_end_game as f64).max(1.0);
     let max_c = g.players.iter().map(|p| p.cities_count).max().unwrap_or(0) as f64;
+    let endgame = g
+        .players
+        .iter()
+        .any(|p| p.cities_count >= g.cities_to_end_game);
     let progress = (max_c / target).clamp(0.0, 1.0);
-    let cash_w = w.cash_early * (1.0 - progress) + w.cash_late * progress;
-    let fuel_w = w.fuel_held_mult * (1.0 - 0.35 * progress);
+    let cash_w = if endgame {
+        1.0
+    } else {
+        w.cash_early * (1.0 - progress) + w.cash_late * progress
+    };
+    let fuel_w = if endgame {
+        0.0
+    } else {
+        w.fuel_held_mult * (1.0 - 0.35 * progress)
+    };
 
     fn eval_terminal_bureaucracy(
         g: &GameState,
@@ -537,7 +586,11 @@ fn choose_exact_bureaucracy_move(g: &GameState, pid: u8, w: &ValueWeights) -> (M
         fuel_w: f64,
     ) -> f64 {
         let mut p = g.players[pid].clone();
+        let powered = p.cities_powered.min(p.cities_count) as f64;
         let income = power_income(g, &p) as f64;
+        if fuel_w == 0.0 {
+            return powered * 1000.0 + income;
+        }
         ripen_cheese(g, &mut p);
         let fuel_val = (p.coal_left as f64) * (marginal[0][0].min(10.0) as f64)
             + (p.oil_left as f64) * (marginal[1][0].min(10.0) as f64)

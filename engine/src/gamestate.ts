@@ -106,6 +106,10 @@ export interface GameOptions {
     // Bidding goes round in turn order rather than by seat, starting with the player who
     // chose the plant. In a fastBid auction this decides ties and the price the same way.
     turnOrderAuctions?: boolean;
+    // Stored by setup on new games: dropped players (after round 1) stay in play and are
+    // played immediately by the built-in heuristic AI (`moveAI`) instead of being skipped.
+    // Older games have none, so they replay with the legacy skip-dropped behaviour.
+    droppedPlayAI?: boolean;
 }
 
 export enum ResourceType {

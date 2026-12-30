@@ -4,12 +4,14 @@ import type { PlannedMove, RoundPlan } from 'powergrid-engine/src/planning';
 import { planMove } from 'powergrid-engine/src/planning';
 import type { PhasePlan } from 'powergrid-engine/src/premoves';
 
-export function completedPhases(plan: RoundPlan): PhasePlan[] {
-    return [Phase.Building, Phase.Bureaucracy].flatMap((phase) => {
+/** The finished phases of a plan, ready to queue. Queued fuel carries its spending cap. */
+export function completedPhases(plan: RoundPlan, fuelCap = 0): PhasePlan[] {
+    return [Phase.Resources, Phase.Building, Phase.Bureaucracy].flatMap((phase): PhasePlan[] => {
         const moves = plan.entries.filter((e) => e.phase === phase).map((e) => e.move);
-        return moves.length && moves[moves.length - 1].name === MoveName.Pass
-            ? [{ phase: phase as Phase.Building | Phase.Bureaucracy, moves }]
-            : [];
+        if (!moves.length || moves[moves.length - 1].name !== MoveName.Pass) return [];
+        return phase === Phase.Resources
+            ? [{ phase: Phase.Resources as const, moves, maxSpend: fuelCap }]
+            : [{ phase: phase as Phase.Building | Phase.Bureaucracy, moves }];
     });
 }
 

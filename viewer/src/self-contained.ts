@@ -154,6 +154,23 @@ function launchSelfContained(selector = '#app') {
         }
     }
 
+    // Dev: ?autoplay=fuel lets every seat play by bot until this seat, in round 2 or later, still has fuel to
+    // buy, to try the fuel premoves.
+    if (params.get('autoplay') === 'fuel') {
+        for (let n = 0; n < 20000 && !engineEnded(gameState); n++) {
+            const me = gameState.players[playerIndex];
+            if (gameState.round >= 2 && gameState.phase === Phase.Resources && !me.passed) break;
+            const idx = gameState.players.findIndex((p) => p.availableMoves);
+            if (idx < 0) break;
+            try {
+                gameState = engineMoveAI(gameState, idx);
+            } catch (e) {
+                console.warn('autoplay stopped:', e);
+                break;
+            }
+        }
+    }
+
     // Dev: ?autoplay=cities lets every seat play by bot until each holds a few cities, so houses (and their
     // skins) can be seen on the board itself and not only on the city track.
     if (params.get('autoplay') === 'cities') {

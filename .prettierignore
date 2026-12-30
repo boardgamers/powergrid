@@ -15,3 +15,8 @@ viewer/src/geography/loaders.ts
 # Achievement artwork manifest (written by scripts/generate-achievement-art.py) and release receipts, kept as recorded.
 art/achievements/manifest.json
 docs/releases/*.json
+
+# The Rust engine's scripts, generated data and recorded test games.
+rust-engine/scripts/
+rust-engine/data/
+rust-engine/tests/fixtures/

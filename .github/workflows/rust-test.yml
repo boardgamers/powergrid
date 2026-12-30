@@ -1,0 +1,37 @@
+name: Rust engine - Test
+on:
+    push:
+        paths:
+            - '.github/workflows/rust-test.yml'
+            - 'rust-engine/**'
+            - 'engine/src/**'
+            - 'engine/wrapper.ts'
+    pull_request:
+        paths:
+            - '.github/workflows/rust-test.yml'
+            - 'rust-engine/**'
+            - 'engine/src/**'
+            - 'engine/wrapper.ts'
+
+permissions:
+    contents: read
+
+jobs:
+    test_and_parity:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v6
+            - uses: dtolnay/rust-toolchain@stable
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  workspaces: rust-engine
+            - run: cargo test --manifest-path rust-engine/Cargo.toml
+            # The JS engine is the reference: replay Rust's games through it, move by move,
+            # so a rules change on either side that the other does not follow fails here.
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '24'
+            - run: corepack enable
+            - run: pnpm install
+            - run: pnpm --dir engine build
+            - run: node rust-engine/scripts/verify-fuzz-parity.mjs 2

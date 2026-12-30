@@ -115,6 +115,12 @@ export async function checkMiddleEastReplay(page) {
         );
     }
     assert.deepEqual(await page.evaluate(() => replayMoves), [], 'replay never submits game moves');
-    assert.equal(await page.evaluate(() => JSON.stringify(replaySource) === replaySourceBefore), true);
+    // Compare content, not key order: the engine re-adds a ChoosePowerPlant move's
+    // `usedPlantDiscount` as it replays it (2.0.45), which moves the key and nothing else.
+    assert.deepStrictEqual(
+        await page.evaluate(() => JSON.parse(JSON.stringify(replaySource))),
+        await page.evaluate(() => JSON.parse(replaySourceBefore)),
+        'replay never changes the saved game'
+    );
     console.log(`powergrid Middle East replay: all ${end} positions and repeated Step 2 crossings passed`);
 }

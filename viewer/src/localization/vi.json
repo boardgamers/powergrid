@@ -1977,6 +1977,7 @@
     "− take back": "− lấy lại",
     "Money: ${p0}": "Tiền: ${p0}",
     "Determine Turn Order by number of cities built and highest power plant owned": "Xác định thứ tự người chơi theo số thành phố đã xây; nếu bằng nhau, xét số lớn nhất trên nhà máy đang sở hữu",
+    "Bidding goes in turn order from the player who chose the plant; tied bids are won in the same order": "Đấu giá theo thứ tự người chơi, bắt đầu từ người đã chọn nhà máy; các mức giá bằng nhau được phân định theo cùng thứ tự",
     "Buy Power Plants from the actual market (minimum bid is power plant number)": "Mua nhà máy từ thị trường hiện tại; giá đặt tối thiểu bằng số trên nhà máy",
     "Buy Resources in reverse turn order from the resource market": "Mua tài nguyên trên thị trường theo thứ tự người chơi đảo ngược",
     "Build Cities in reverse turn order paying 10/15/20 plus connection cost": "Xây theo thứ tự người chơi đảo ngược, trả 10/15/20 cộng chi phí kết nối",

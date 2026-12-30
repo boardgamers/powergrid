@@ -198,6 +198,52 @@ fn fast_auction_dropped_bid_does_not_change_second_price_scan() {
 }
 
 #[test]
+fn turn_order_auctions_follow_player_order() {
+    // Seat 0 chooses a plant, and turn order runs against the seats: 0, 2, 1.
+    fn nominate(fast_bid: bool, turn_order_auctions: bool) -> pg_engine::state::GameState {
+        let mut g = setup(
+            3,
+            GameOptions {
+                map: Some(MapId::Germany),
+                fast_bid,
+                turn_order_auctions,
+                ..Default::default()
+            },
+            "turn-order-auctions",
+        );
+        g.round = 2;
+        g.player_order = vec![0, 2, 1];
+        g.current_players = vec![0];
+        let plant = g.actual_market[0].number_x10;
+        apply_move(&mut g, Move::ChoosePowerPlant(plant), 0);
+        g
+    }
+
+    for (turn_order, next) in [(false, 1), (true, 2)] {
+        let mut g = nominate(false, turn_order);
+        let opening = g.minimum_bid;
+        apply_move(&mut g, Move::Bid(opening), 0);
+        assert_eq!(g.current_players, vec![next]);
+    }
+
+    // The first of the tied players wins. Without a tie, the winner pays the second-highest
+    // bid, or $1 more when that bidder comes first. Expected money: seats 1 and 2.
+    for (turn_order, bids, money) in [
+        (false, [20, 20], [30, 50]),
+        (true, [20, 20], [50, 30]),
+        (false, [15, 20], [50, 34]),
+        (true, [15, 20], [50, 35]),
+    ] {
+        let mut g = nominate(true, turn_order);
+        let opening = g.minimum_bid;
+        apply_move(&mut g, Move::Bid(opening), 0);
+        apply_move(&mut g, Move::Bid(bids[0]), 1);
+        apply_move(&mut g, Move::Bid(bids[1]), 2);
+        assert_eq!([g.players[1].money, g.players[2].money], money);
+    }
+}
+
+#[test]
 fn cancelled_nomination_restores_prior_flags_and_live_json_snapshots() {
     let mut g = setup(
         3,

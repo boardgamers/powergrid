@@ -192,6 +192,7 @@ export function setup(
         legacyEcological = false,
         wienFreeGarbage = false,
         middleEastStep3Card = true,
+        turnOrderAuctions = false,
     }: GameOptions,
     seed?: string,
     forceDeck?: PowerPlant[],
@@ -566,6 +567,7 @@ export function setup(
             ...(step2BeforeStep3 ? { step2BeforeStep3: true } : {}),
             ...(sampleShuffled ? { shuffledSample: true } : {}),
             ...(ecologicalRules ? { fusionEcological } : {}),
+            ...(turnOrderAuctions ? { turnOrderAuctions: true } : {}),
             ...(wienFreeGarbage ? { wienFreeGarbage: true } : {}),
             ...(showDeckBottom ? { showDeckBottom: true } : {}),
             ...(middleEastStep3Card && chosenMap.name == 'Middle East' ? { middleEastStep3Card: true } : {}),
@@ -1041,7 +1043,7 @@ export function move(
                     pretty: `${playerNameHTML(player)} bids <span style="color: green">$${move.data}</span>.`,
                 });
 
-                nextPlayerClockwise(G);
+                nextBidder(G);
             }
 
             break;
@@ -1200,7 +1202,7 @@ export function move(
                                     }
                                 }
                             } else {
-                                nextPlayerClockwise(G);
+                                nextBidder(G);
                             }
                         }
                     }
@@ -3765,28 +3767,33 @@ function nextPlayer(G: GameState) {
         if (G.chosenPowerPlant == undefined) {
             nextPlayerAuction(G);
         } else {
-            nextPlayerClockwise(G);
+            nextBidder(G);
         }
     } else {
         nextPlayerReverse(G);
     }
 }
 
-function nextPlayerClockwise(G: GameState) {
-    const index = G.currentPlayers[0];
-    G.currentPlayers = [(index + 1) % G.players.length];
+// Who comes after a player when bidding goes round the table.
+function bidderAfter(G: GameState, playerNum: number): number {
+    if (!G.options.turnOrderAuctions) return (playerNum + 1) % G.players.length;
+    return G.playerOrder[(G.playerOrder.indexOf(playerNum) + 1) % G.playerOrder.length];
+}
+
+function nextBidder(G: GameState) {
+    G.currentPlayers = [bidderAfter(G, G.currentPlayers[0])];
 
     if (G.players[G.currentPlayers[0]].isDropped && G.players.some((p) => !p.isDropped)) {
         G.players[G.currentPlayers[0]].passed = true;
         G.players[G.currentPlayers[0]].skipAuction = true;
-        nextPlayerClockwise(G);
+        nextBidder(G);
     }
 
     if (
         (G.players[G.currentPlayers[0]].skipAuction || G.players[G.currentPlayers[0]].passed) &&
         G.players.some((p) => !p.skipAuction && !p.passed && !p.isDropped)
     ) {
-        nextPlayerClockwise(G);
+        nextBidder(G);
     }
 }
 
@@ -3952,12 +3959,12 @@ function fastAuction(G: GameState, player: Player, bid: number) {
             bids.splice(bids.indexOf(highestBid), 1);
             const secondHighestBid = Math.max(...bids);
 
-            // In case of a tie, use turn order
+            // A tie goes to the first tied player, going round from the one who chose the plant
             if (highestBidders.length > 1) {
                 let index = G.auctioningPlayer!;
 
                 while (!highestBidders.find((p) => p.id == index)) {
-                    index = (index + 1) % G.players.length;
+                    index = bidderAfter(G, index);
                 }
 
                 cost = secondHighestBid;
@@ -3973,7 +3980,7 @@ function fastAuction(G: GameState, player: Player, bid: number) {
                         cost = secondHighestBid + 1;
                     }
 
-                    index = (index + 1) % G.players.length;
+                    index = bidderAfter(G, index);
                 }
             }
         }

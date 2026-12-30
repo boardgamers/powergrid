@@ -1977,6 +1977,7 @@
     "− take back": "− tag tilbage",
     "Money: ${p0}": "Penge: ${p0}",
     "Determine Turn Order by number of cities built and highest power plant owned": "Fastlæg spillerrækkefølgen efter antallet af byggede byer; ved lighed afgør det højeste kraftværksnummer",
+    "Bidding goes in turn order from the player who chose the plant; tied bids are won in the same order": "Der bydes i spillerrækkefølge fra den spiller, der valgte kraftværket; lige høje bud afgøres i samme rækkefølge",
     "Buy Power Plants from the actual market (minimum bid is power plant number)": "Køb kraftværker fra det aktuelle marked; mindste bud er kraftværkets nummer",
     "Buy Resources in reverse turn order from the resource market": "Køb råstoffer på markedet i omvendt spillerrækkefølge",
     "Build Cities in reverse turn order paying 10/15/20 plus connection cost": "Byg i omvendt spillerrækkefølge for 10/15/20 plus forbindelsesomkostninger",

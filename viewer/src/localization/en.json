@@ -1977,6 +1977,7 @@
     "− take back": "− take back",
     "Money: ${p0}": "Money: ${p0}",
     "Determine Turn Order by number of cities built and highest power plant owned": "Determine Turn Order by number of cities built and highest power plant owned",
+    "Bidding goes in turn order from the player who chose the plant; tied bids are won in the same order": "Bidding goes in turn order from the player who chose the plant; tied bids are won in the same order",
     "Buy Power Plants from the actual market (minimum bid is power plant number)": "Buy Power Plants from the actual market (minimum bid is power plant number)",
     "Buy Resources in reverse turn order from the resource market": "Buy Resources in reverse turn order from the resource market",
     "Build Cities in reverse turn order paying 10/15/20 plus connection cost": "Build Cities in reverse turn order paying 10/15/20 plus connection cost",

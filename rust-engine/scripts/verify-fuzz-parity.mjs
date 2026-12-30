@@ -99,7 +99,14 @@ let endedGames = 0;
 for (const t of traces) {
     let G = engine.setup(
         t.numPlayers,
-        { map: t.map, variant: t.variant, fastBid: t.fastBid, powerPlantDeck: t.deck, showMoney: true },
+        {
+            map: t.map,
+            variant: t.variant,
+            fastBid: t.fastBid,
+            turnOrderAuctions: t.turnOrderAuctions,
+            powerPlantDeck: t.deck,
+            showMoney: true,
+        },
         t.seed
     );
     let err = null;

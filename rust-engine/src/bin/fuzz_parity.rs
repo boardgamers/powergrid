@@ -80,6 +80,7 @@ fn main() {
                 Variant::Recharged
             };
             let fast_bid = (mi + gi) % 3 == 0;
+            let turn_order_auctions = (mi + gi) % 4 < 2;
             let num_players = 2 + ((mi + gi) % 5);
             let deck = decks[(mi + gi) % decks.len()];
             let seed = format!("fuzz:{map_name}:{gi}");
@@ -87,6 +88,7 @@ fn main() {
                 map: Some(map_id),
                 variant,
                 fast_bid,
+                turn_order_auctions,
                 power_plant_deck: Some(deck),
                 ..Default::default()
             };
@@ -156,6 +158,7 @@ fn main() {
                 "map": map_name,
                 "variant": variant.as_str(),
                 "fastBid": fast_bid,
+                "turnOrderAuctions": turn_order_auctions,
                 "deck": deck.as_str(),
                 "numPlayers": num_players,
                 "seed": seed,

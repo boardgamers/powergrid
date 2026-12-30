@@ -1977,6 +1977,7 @@
     "− take back": "− zurücknehmen",
     "Money: ${p0}": "Geld: ${p0}",
     "Determine Turn Order by number of cities built and highest power plant owned": "Spielerreihenfolge nach der Anzahl gebauter Städte bestimmen; bei Gleichstand entscheidet die höchste Kraftwerksnummer",
+    "Bidding goes in turn order from the player who chose the plant; tied bids are won in the same order": "Geboten wird in Spielerreihenfolge ab dem Spieler, der das Kraftwerk gewählt hat; gleich hohe Gebote werden in derselben Reihenfolge entschieden",
     "Buy Power Plants from the actual market (minimum bid is power plant number)": "Kraftwerke aus dem aktuellen Markt kaufen; das Mindestgebot entspricht der Kraftwerksnummer",
     "Buy Resources in reverse turn order from the resource market": "Rohstoffe in umgekehrter Spielerreihenfolge auf dem Rohstoffmarkt kaufen",
     "Build Cities in reverse turn order paying 10/15/20 plus connection cost": "In umgekehrter Spielerreihenfolge Städte für 10/15/20 plus Verbindungskosten bauen",

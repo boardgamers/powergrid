@@ -103,6 +103,9 @@ export interface GameOptions {
     // the next phase, and the second draw starts Step 3 the way every other map does.
     // Stored on new Middle East games; older ones replay the way they were played.
     middleEastStep3Card?: boolean;
+    // Bidding goes round in turn order rather than by seat, starting with the player who
+    // chose the plant. In a fastBid auction this decides ties and the price the same way.
+    turnOrderAuctions?: boolean;
 }
 
 export enum ResourceType {

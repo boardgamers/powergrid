@@ -1239,6 +1239,10 @@
                         <ul>
                             <li>Determine Turn Order by number of cities built and highest power plant owned</li>
                             <li>Buy Power Plants from the actual market (minimum bid is power plant number)</li>
+                            <li v-if="G.options.turnOrderAuctions">
+                                Bidding goes in turn order from the player who chose the plant; tied bids are won in the
+                                same order
+                            </li>
                             <li>Buy Resources in reverse turn order from the resource market</li>
                             <li>Build Cities in reverse turn order paying 10/15/20 plus connection cost</li>
                             <li>

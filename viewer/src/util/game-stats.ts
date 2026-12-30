@@ -1,10 +1,10 @@
 import type { GameState, Player } from 'powergrid-engine';
 import { Phase, reconstructState } from 'powergrid-engine';
 
-/** A player's share of all the income paid out over the game, as a whole percentage. */
+/** A player's share of all the income paid out over the game, as a percentage to one decimal. */
 export function revenueShare(G: GameState, player: Player): string {
     const total = G.players.reduce((sum, p) => sum + p.totalIncome, 0);
-    return total ? `${Math.round((100 * player.totalIncome) / total)}%` : '-';
+    return total ? `${((100 * player.totalIncome) / total).toFixed(1)}%` : '-';
 }
 
 /** Income over the game for each dollar spent on plants and fuel. */

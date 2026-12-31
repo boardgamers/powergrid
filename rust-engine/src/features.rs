@@ -1196,9 +1196,12 @@ pub fn encode_candidate_move(
             let bf = b as f32;
             out[6] = bf / 100.0;
             out[7] = (bf / money).min(2.0);
-            out[11] = ((bf - (g.minimum_bid as f32)).max(0.0) / 30.0).min(3.0);
             if let Some(pp) = g.chosen_power_plant {
                 let pf = plant_features_for(g, pid as usize, pp, &marginal);
+                // Bid above printed face value (works identically on BOTH fastBid=true and open-outcry fastBid=false!)
+                out[11] = ((bf - pf.printed_num).max(0.0) / 30.0).min(3.0);
+                // Bid relative to direct bid-over-min_bid
+                out[12] = ((bf - (g.minimum_bid as f32)).max(0.0) / 30.0).min(3.0);
                 out[8] = pf.effective_cities_powered / 8.0;
                 out[9] = pf.round_fuel_cost / 24.0;
                 out[10] = if pf.is_ecological || pf.plant_type == PlantType::Nuclear {
@@ -1206,6 +1209,8 @@ pub fn encode_candidate_move(
                 } else {
                     0.0
                 };
+            } else {
+                out[11] = ((bf - (g.minimum_bid as f32)).max(0.0) / 30.0).min(3.0);
             }
         }
         Move::BuyResource { resource, .. } => {

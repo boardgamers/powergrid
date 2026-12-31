@@ -457,7 +457,7 @@ where
     on_progress(0, total_to_eval, "evaluating");
 
     let search_bot: Box<dyn Bot> = if let Some(ref net) = v3_net {
-        Box::new(MctsBot::new("review-v3", net.clone(), 2, 24))
+        Box::new(MctsBot::new("review-v3", net.clone(), 2, 16))
     } else {
         let evaluator: Arc<dyn Evaluator> = match &nn_eval {
             Some(ev) => ev.clone(),

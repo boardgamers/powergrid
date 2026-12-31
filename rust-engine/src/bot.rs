@@ -558,7 +558,7 @@ pub fn eval_position(g: &GameState, pid: u8, w: &ValueWeights) -> f64 {
 /// Exact Bureaucracy subset solver:
 /// Recursively explores all legal firing subsets of `power_plants_not_used` (at most 2^4 = 16 states!)
 /// and picks the first move leading to the highest `power_income + remaining_fuel_value + ripened_cheese`!
-fn choose_exact_bureaucracy_move(g: &GameState, pid: u8, w: &ValueWeights) -> (Move, f64) {
+fn choose_exact_bureaucracy_move(g: &GameState, pid: u8, _w: &ValueWeights) -> (Move, f64) {
     let marginal = compute_marginal_fuel_costs(g, &g.players[pid as usize]);
     let target = (g.cities_to_end_game as f64).max(1.0);
     let max_c = g.players.iter().map(|p| p.cities_count).max().unwrap_or(0) as f64;
@@ -567,15 +567,14 @@ fn choose_exact_bureaucracy_move(g: &GameState, pid: u8, w: &ValueWeights) -> (M
         .iter()
         .any(|p| p.cities_count >= g.cities_to_end_game);
     let progress = (max_c / target).clamp(0.0, 1.0);
-    let cash_w = if endgame {
-        1.0
-    } else {
-        w.cash_early * (1.0 - progress) + w.cash_late * progress
-    };
-    let fuel_w = if endgame {
+    // Cash is ALWAYS the unit of account (1.0); unburned fuel in tank is worth strictly less than
+    // its replacement cost (~0.75 early -> 0.0 in endgame) so bots NEVER hoard $6 of coal instead
+    // of earning +$12 in Bureaucracy!
+    let cash_w = 1.0;
+    let fuel_w = if endgame || max_c >= (target - 1.0).max(1.0) {
         0.0
     } else {
-        w.fuel_held_mult * (1.0 - 0.35 * progress)
+        0.75 * (1.0 - 0.40 * progress)
     };
 
     fn eval_terminal_bureaucracy(

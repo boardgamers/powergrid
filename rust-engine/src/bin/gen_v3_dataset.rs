@@ -413,7 +413,7 @@ fn main() {
                         } else {
                             Variant::Recharged
                         };
-                        let fast_bid = (g_global % 10) < 7;
+                        let fast_bid = (g_global % 2) == 0;
                         let turn_order_auctions = (g_global % 4) == 0;
                         let deck = if (g_global % 5) < 3 {
                             DeckMode::Standard
@@ -508,8 +508,14 @@ fn main() {
                                                 }
                                             }
                                         }
-                                        // Execute the ENTIRE macro-turn atomically (3x faster + zero redundant cube-by-cube samples!)
-                                        g = ranked[pick_idx].0.after_state.clone();
+                                        // Execute Building/Resources macro-turns atomically (3x faster, zero cube-by-cube duplicates);
+                                        // in Auction, apply the real atomic move so open-outcry opponents still get to respond!
+                                        if g.phase == Phase::Auction {
+                                            let fm = ranked[pick_idx].0.first_move.clone();
+                                            apply_move(&mut g, fm, p);
+                                        } else {
+                                            g = ranked[pick_idx].0.after_state.clone();
+                                        }
                                         steps += 1;
                                         continue;
                                     }

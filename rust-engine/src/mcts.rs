@@ -137,11 +137,26 @@ pub fn generate_macro_actions(
                         break;
                     }
                     let chosen = if cheapest_mode {
+                        // Cheapest build; break price ties by HIGHEST hub/expansion score (avoids dead-end city_id=0 corners like Glasgow!)
                         builds
                             .into_iter()
-                            .min_by_key(|m| match m {
-                                Move::Build { price, city_id, .. } => (*price, *city_id),
-                                _ => (u16::MAX, 255),
+                            .min_by(|a, b| {
+                                let key = |mv: &Move| -> (u16, i32, u8) {
+                                    if let Move::Build {
+                                        city_id,
+                                        price,
+                                        free_jump,
+                                    } = *mv
+                                    {
+                                        let cf = extract_build_candidate_features(
+                                            &sim, pid, city_id, price, free_jump,
+                                        );
+                                        (price, -(cf.expansion_unlocks * 1000.0) as i32, city_id)
+                                    } else {
+                                        (u16::MAX, 0, 255)
+                                    }
+                                };
+                                key(a).cmp(&key(b))
                             })
                             .unwrap()
                     } else {
@@ -270,6 +285,112 @@ pub fn generate_macro_actions(
                 apply_move(&mut sim, bmv, pid);
                 push_plan(fm, &sim);
             }
+            // Exact "fire-all-plants-this-round" bundle: greedily buy cheapest cubes that strictly
+            // increase `calculate_max_cities_powered` for all owned plants (zero excess tank hoarding —
+            // critical in final rounds like Hearty-castle-6328-3 R12!)
+            {
+                let mut sim = g.clone();
+                let mut first_mv: Option<Move> = None;
+                for _ in 0..10 {
+                    if sim.phase != Phase::Resources
+                        || sim.current_players.first().copied() != Some(pid)
+                    {
+                        break;
+                    }
+                    let cur_cap_pow = {
+                        let mut tmp = sim.players[pid as usize].clone();
+                        tmp.cities_count = 25;
+                        crate::step::calculate_max_cities_powered(&sim, &tmp)
+                    };
+                    let buys: Vec<Move> = available_moves(&sim, pid)
+                        .into_iter()
+                        .filter(|m| matches!(m, Move::BuyResource { .. }))
+                        .collect();
+                    if buys.is_empty() {
+                        break;
+                    }
+                    // Pick the cheapest buy that either raises powerable capacity now OR brings a
+                    // multi-cube plant closer to firing (fuel needed for 1-round burn across plants)
+                    let marginal = crate::features::compute_marginal_fuel_costs(
+                        &sim,
+                        &sim.players[pid as usize],
+                    );
+                    let mut need = [0u8; 4];
+                    for &pp in &sim.players[pid as usize].power_plants {
+                        if sim.is_uranium_mine(pp)
+                            || sim.players[pid as usize]
+                                .permit_plants
+                                .contains(&pp.number_x10)
+                        {
+                            continue;
+                        }
+                        match pp.plant_type {
+                            crate::static_data::PlantType::Coal => {
+                                need[0] = need[0].saturating_add(pp.cost)
+                            }
+                            crate::static_data::PlantType::Oil => {
+                                need[1] = need[1].saturating_add(pp.cost)
+                            }
+                            crate::static_data::PlantType::Garbage => {
+                                need[2] = need[2].saturating_add(pp.cost)
+                            }
+                            crate::static_data::PlantType::Uranium => {
+                                need[3] = need[3].saturating_add(pp.cost)
+                            }
+                            crate::static_data::PlantType::Hybrid => {
+                                if marginal[0][0] <= marginal[1][0] {
+                                    need[0] = need[0].saturating_add(pp.cost);
+                                } else {
+                                    need[1] = need[1].saturating_add(pp.cost);
+                                }
+                            }
+                            crate::static_data::PlantType::GarbageOilHybrid => {
+                                if marginal[2][0] <= marginal[1][0] {
+                                    need[2] = need[2].saturating_add(pp.cost);
+                                } else {
+                                    need[1] = need[1].saturating_add(pp.cost);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    let pl = &sim.players[pid as usize];
+                    let held = [pl.coal_left, pl.oil_left, pl.garbage_left, pl.uranium_left];
+                    let mut best_buy: Option<(f32, Move)> = None;
+                    for bmv in buys {
+                        if let Move::BuyResource { resource, .. } = bmv {
+                            let r = resource as usize;
+                            if held[r] >= need[r] {
+                                continue;
+                            }
+                            let mut s2 = sim.clone();
+                            apply_move(&mut s2, bmv.clone(), pid);
+                            let next_pow = {
+                                let mut tmp = s2.players[pid as usize].clone();
+                                tmp.cities_count = 25;
+                                crate::step::calculate_max_cities_powered(&s2, &tmp)
+                            };
+                            let price = marginal[r][0];
+                            // Prefer immediate powerable jump, then cheapest needed cube
+                            let score = if next_pow > cur_cap_pow {
+                                100.0 - price
+                            } else {
+                                40.0 - price
+                            };
+                            if best_buy.as_ref().map(|(sc, _)| score > *sc).unwrap_or(true) {
+                                best_buy = Some((score, bmv));
+                            }
+                        }
+                    }
+                    let Some((_, bmv)) = best_buy else {
+                        break;
+                    };
+                    let fm = first_mv.get_or_insert_with(|| bmv.clone()).clone();
+                    apply_move(&mut sim, bmv, pid);
+                    push_plan(fm, &sim);
+                }
+            }
+
             // Also 1-cube buy of each distinct legal resource
             for mv in legal {
                 if matches!(mv, Move::BuyResource { .. }) {
@@ -331,6 +452,42 @@ pub fn generate_macro_actions(
                 .map(|mv| {
                     let mut after = g.clone();
                     apply_move(&mut after, mv.clone(), pid);
+                    // In open-outcry (`fastBid=false`) active auctions, resolve `Bid(b)` assuming
+                    // opponents pass so MCTS immediately sees the EXACT `-b` cash cost + downstream
+                    // Resources/Building/Bureaucracy (prevents shallow-tree $42/$91 price-driving traps!).
+                    if !g.options.fast_bid
+                        && matches!(mv, Move::Bid(_))
+                        && g.chosen_power_plant.is_some()
+                    {
+                        let mut guard = 0usize;
+                        while after.phase == Phase::Auction
+                            && after.chosen_power_plant.is_some()
+                            && guard < 8
+                        {
+                            let cp = after.current_players[0];
+                            if cp == pid {
+                                break;
+                            }
+                            apply_move(&mut after, Move::Pass, cp);
+                            guard += 1;
+                        }
+                        // If winning forced a DiscardPowerPlant / DiscardResources for `pid`, pick best discard!
+                        let mut dummy_rng = 7u64;
+                        while after.phase == Phase::Auction
+                            && after.current_players.first().copied() == Some(pid)
+                            && available_moves(&after, pid).iter().any(|m| {
+                                matches!(
+                                    m,
+                                    Move::DiscardPowerPlant { .. } | Move::DiscardResources(_)
+                                )
+                            })
+                            && guard < 16
+                        {
+                            let dmv = vt_bot.choose_move(&after, pid, &mut dummy_rng);
+                            apply_move(&mut after, dmv, pid);
+                            guard += 1;
+                        }
+                    }
                     let dv = eval_position(&after, pid, &vt_bot.weights) as f32 - base_vt;
                     let cf = encode_candidate_move(g, pid, &mv, dv);
                     MacroAction {

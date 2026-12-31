@@ -59,7 +59,7 @@ fn select_bot(
         // "expert" / "4" / legacy "replica1" / "replica2" / "default" / "germany" -> best Neural Expert!
         _ => {
             if let Some(net) = v3_net {
-                Arc::new(MctsBot::new("expert", net.clone(), 3, 48))
+                Arc::new(MctsBot::new("expert", net.clone(), 2, 48))
             } else if let Some(ev) = nn_eval {
                 Arc::new(SearchBot::with_evaluator("expert", ev.clone(), 4, 1, 12))
             } else {

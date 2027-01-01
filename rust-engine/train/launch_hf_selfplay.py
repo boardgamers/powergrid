@@ -2,7 +2,7 @@
 """
 Launcher for 28-map Power Grid iterative self-play (Gen 1 -> Gen 2 -> Gen 3) on HF Jobs.
 Dry-run by default; pass `--submit` to upload source+corpus+Gen0 to private HF repo
-`coyotte508/powergrid-rust-ai-v1` and submit ONE bounded HF Job.
+`boardgamers/powergrid-rust-ai-v1` and submit ONE bounded HF Job.
 """
 import argparse
 import io
@@ -14,7 +14,7 @@ from huggingface_hub import HfApi, get_token
 
 ROOT = Path(__file__).resolve().parents[2]
 RUST_DIR = ROOT / "rust-engine"
-REPO_ID = "coyotte508/powergrid-rust-ai-v1"
+REPO_ID = "boardgamers/powergrid-rust-ai-v1"
 IMAGE = "docker.io/library/rust:1.93-bookworm"
 
 

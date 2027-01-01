@@ -4,7 +4,7 @@ Parallel V4 orchestrator on HF Jobs:
   1. Re-extracts top-Elo human corpus with fixed v4 bid features (`out[11]/out[12]`) & uploads `v4/source-bundle.tar.gz`.
   2. Launches TWO concurrent 32-vCPU (`cpu-performance`) self-play workers generating 10,000 + 10,000 = 20,000 clean
      AlphaZero MCTS games (50/50 fastBid/open-outcry, 25% turnOrderAuctions, all 5 Hearty-castle fixes!),
-     each uploading its `.pgv3data` shard directly to private `coyotte508/powergrid-rust-ai-v1`.
+     each uploading its `.pgv3data` shard directly to private `boardgamers/powergrid-rust-ai-v1`.
   3. Once both shards land, launches an NVIDIA GPU (`a10g-small` / `l4x1`) training job to train
      `PGNetV3-Large` (`set=96, hidden=384, mid=192, res=3, pol=96`, ~1.06M params) on ALL ~9.5M samples
      in ~6 minutes, verifying exact PyTorch <-> Rust parity & benchmarking vs `v3_gen5`!
@@ -18,7 +18,7 @@ from pathlib import Path
 
 from huggingface_hub import HfApi, get_token
 
-REPO_ID = "coyotte508/powergrid-rust-ai-v1"
+REPO_ID = "boardgamers/powergrid-rust-ai-v1"
 ROOT = Path(__file__).resolve().parents[1]
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Uploads V3 source bundle + human-pretrained `v3_human` seed artifacts to the private
-HF dataset repo `coyotte508/powergrid-rust-ai-v1` and launches the 3-generation
+HF dataset repo `boardgamers/powergrid-rust-ai-v1` and launches the 3-generation
 AlphaZero MCTS Self-Play job on HF Jobs (`cpu-performance`, 32 vCPU).
 """
 import json
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from huggingface_hub import HfApi, get_token
 
-REPO_ID = "coyotte508/powergrid-rust-ai-v1"
+REPO_ID = "boardgamers/powergrid-rust-ai-v1"
 ROOT = Path(__file__).resolve().parents[1]  # rust-engine/
 
 

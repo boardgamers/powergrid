@@ -13,8 +13,8 @@ The current production Power Grid AI is the Rust engine + neural value/policy + 
 
 Weights, datasets, evaluation reports, and source bundles are hosted in private Hugging Face repositories:
 
--   **Model repo:** https://huggingface.co/coyotte508/powergrid-rust-ai-v1
--   **Dataset repo** (V3 weights, datasets & source bundle): https://huggingface.co/datasets/coyotte508/powergrid-rust-ai-v1
+-   **Model repo:** https://huggingface.co/boardgamers/powergrid-rust-ai-v1
+-   **Dataset repo** (V3 weights, datasets & source bundle): https://huggingface.co/datasets/boardgamers/powergrid-rust-ai-v1
 
 ## Built-in Fallback AI
 

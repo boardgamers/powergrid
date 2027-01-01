@@ -5,7 +5,7 @@ Gen 3 -> Gen 4 -> Gen 5 of iterative 28-map Power Grid self-play with PGVN v2
 (80-dim unified features incl. Japan free-jump & Manhattan depletion tempo + 2 ResBlocks),
 bootstrapping Gen-3 data directly from the private Gen-2 neural checkpoint!
 
-All checkpoints & reports are uploaded ONLY to private HF repo `coyotte508/powergrid-rust-ai-v1`.
+All checkpoints & reports are uploaded ONLY to private HF repo `boardgamers/powergrid-rust-ai-v1`.
 """
 import json
 import os
@@ -17,7 +17,7 @@ from pathlib import Path
 
 from huggingface_hub import HfApi
 
-REPO_ID = os.environ.get("PG_HF_REPO", "coyotte508/powergrid-rust-ai-v1")
+REPO_ID = os.environ.get("PG_HF_REPO", "boardgamers/powergrid-rust-ai-v1")
 RUN_PREFIX = os.environ.get("PG_RUN_PREFIX", "selfplay-gen3to5-v1")
 SEED_NN_FILENAME = os.environ.get("PG_SEED_NN", "selfplay-v3/value_gen2.pgvn")
 WORK = Path("/tmp/pg-selfplay")

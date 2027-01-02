@@ -250,6 +250,7 @@ fn collect_human_corpus(corpus_dir: &str, start_game_id: u32) -> (Vec<f32>, usiz
                                         0,
                                         pg_engine::mcts::MacroAction {
                                             first_move: mv.clone(),
+                                            moves: vec![mv.clone()],
                                             after_state: after_h,
                                             cand_features: cf,
                                         },
@@ -551,6 +552,7 @@ fn main() {
                                             0,
                                             pg_engine::mcts::MacroAction {
                                                 first_move: mv.clone(),
+                                                moves: vec![mv.clone()],
                                                 after_state: after,
                                                 cand_features: cf,
                                             },

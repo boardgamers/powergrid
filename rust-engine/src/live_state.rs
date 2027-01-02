@@ -543,11 +543,13 @@ fn plan_single_turn_inner(
     bot: &dyn Bot,
     rng: &mut u64,
     allow_phase_carry: bool,
-) -> Vec<Value> {
+) -> (Vec<Value>, bool) {
     let mut sim = g.clone();
     let mut cur_phase = sim.phase;
     let start_round = sim.round;
     let mut out = Vec::new();
+    let mut carried_phase = false;
+    let mut planned_queue: std::collections::VecDeque<Move> = std::collections::VecDeque::new();
 
     for _ in 0..32 {
         if sim.phase != cur_phase
@@ -560,7 +562,19 @@ fn plan_single_turn_inner(
         if legal.is_empty() {
             break;
         }
-        let mv = bot.choose_move(&sim, player_id, rng);
+        // Use whole-turn macro planner (e.g. MctsBot) once per phase instead of re-searching on every cube/city!
+        if planned_queue.is_empty() {
+            if let Some(turn_moves) = bot.choose_turn(&sim, player_id, rng) {
+                planned_queue.extend(turn_moves);
+            }
+        }
+        let mv = match planned_queue.pop_front() {
+            Some(cand) if legal.contains(&cand) => cand,
+            _ => {
+                planned_queue.clear();
+                bot.choose_move(&sim, player_id, rng)
+            }
+        };
         let mv_json = move_to_json(&sim, &mv);
         let is_pass = matches!(mv, Move::Pass);
         let is_commit = matches!(
@@ -607,6 +621,8 @@ fn plan_single_turn_inner(
             && sim.current_players.contains(&player_id)
         {
             cur_phase = sim.phase;
+            carried_phase = true;
+            planned_queue.clear();
             continue;
         }
 
@@ -619,11 +635,11 @@ fn plan_single_turn_inner(
         }
     }
 
-    out
+    (out, carried_phase)
 }
 
 pub fn plan_single_turn(g: &GameState, player_id: u8, bot: &dyn Bot, rng: &mut u64) -> Vec<Value> {
-    plan_single_turn_inner(g, player_id, bot, rng, true)
+    plan_single_turn_inner(g, player_id, bot, rng, true).0
 }
 
 /// Generate candidate saveable turn lines (`{"lines": [turn1, turn2, ...]}`) for BGS `/move`.
@@ -633,29 +649,31 @@ pub fn plan_bot_lines(
     primary_bot: &dyn Bot,
     rng: &mut u64,
 ) -> Vec<Vec<Value>> {
-    let mut lines: Vec<Vec<Value>> = Vec::with_capacity(5);
-    let primary = plan_single_turn_inner(g, player_id, primary_bot, rng, true);
+    let mut lines: Vec<Vec<Value>> = Vec::with_capacity(4);
+    let (primary, carried) = plan_single_turn_inner(g, player_id, primary_bot, rng, true);
     if !primary.is_empty() {
         lines.push(primary);
     }
 
-    // If primary carried across a phase boundary (e.g. DiscardPowerPlant -> Resources), also provide
-    // the single-phase prefix as a backup in case an unseen deck/map event commits the turn earlier!
-    let primary_short = plan_single_turn_inner(g, player_id, primary_bot, rng, false);
-    if !primary_short.is_empty() && !lines.contains(&primary_short) {
-        lines.push(primary_short);
+    // ONLY compute the single-phase prefix backup when `primary` actually carried across a phase boundary
+    // (avoids running MCTS twice on every ordinary turn!).
+    if carried {
+        let (primary_short, _) = plan_single_turn_inner(g, player_id, primary_bot, rng, false);
+        if !primary_short.is_empty() && !lines.contains(&primary_short) {
+            lines.push(primary_short);
+        }
     }
 
-    // Safe fallback 1: ValueTableBot
+    // Safe fallback 1: ValueTableBot (~0.1 ms)
     let vt = ValueTableBot::default();
-    let fb1 = plan_single_turn_inner(g, player_id, &vt, rng, true);
+    let (fb1, _) = plan_single_turn_inner(g, player_id, &vt, rng, true);
     if !fb1.is_empty() && !lines.contains(&fb1) {
         lines.push(fb1);
     }
 
-    // Safe fallback 2: EngineHeuristicBot
+    // Safe fallback 2: EngineHeuristicBot (~0.02 ms)
     let eh = EngineHeuristicBot;
-    let fb2 = plan_single_turn_inner(g, player_id, &eh, rng, true);
+    let (fb2, _) = plan_single_turn_inner(g, player_id, &eh, rng, true);
     if !fb2.is_empty() && !lines.contains(&fb2) {
         lines.push(fb2);
     }

@@ -23,10 +23,12 @@ use crate::step::apply_move;
 use crate::types::{MAX_PLAYERS, MapId, Move, Phase};
 use std::sync::Arc;
 
-/// A macro-turn action: the first atomic `Move` to play AND the resulting state after completing the turn.
+/// A macro-turn action: the first atomic `Move`, the full sequence of atomic moves in the turn,
+/// and the resulting state after completing the turn.
 #[derive(Clone)]
 pub struct MacroAction {
     pub first_move: Move,
+    pub moves: Vec<Move>,
     pub after_state: GameState,
     pub cand_features: [f32; CANDIDATE_DIM],
 }
@@ -52,7 +54,8 @@ pub fn generate_macro_actions(
         let dv = eval_position(&after, pid, &vt_bot.weights) as f32 - base_vt;
         let cf = encode_candidate_move(g, pid, &mv, dv);
         return vec![MacroAction {
-            first_move: mv,
+            first_move: mv.clone(),
+            moves: vec![mv],
             after_state: after,
             cand_features: cf,
         }];
@@ -62,27 +65,29 @@ pub fn generate_macro_actions(
         Phase::Bureaucracy => {
             // Execute exact 2^k optimal Bureaucracy turn atomically (no wasted branching!)
             let mut sim = g.clone();
-            let mut first_mv: Option<Move> = None;
+            let mut seq: Vec<Move> = Vec::new();
             let mut dummy_rng = 1u64;
             for _ in 0..8 {
                 if sim.phase != Phase::Bureaucracy || !sim.current_players.contains(&pid) {
                     break;
                 }
                 let mv = vt_bot.choose_move(&sim, pid, &mut dummy_rng);
-                if first_mv.is_none() {
-                    first_mv = Some(mv.clone());
-                }
+                seq.push(mv.clone());
                 let is_pass = matches!(mv, Move::Pass);
                 apply_move(&mut sim, mv, pid);
                 if is_pass {
                     break;
                 }
             }
-            let fm = first_mv.unwrap_or(Move::Pass);
+            if seq.is_empty() {
+                seq.push(Move::Pass);
+            }
+            let fm = seq[0].clone();
             let dv = eval_position(&sim, pid, &vt_bot.weights) as f32 - base_vt;
             let cf = encode_candidate_move(g, pid, &fm, dv);
             vec![MacroAction {
                 first_move: fm,
+                moves: seq,
                 after_state: sim,
                 cand_features: cf,
             }]
@@ -92,7 +97,7 @@ pub fn generate_macro_actions(
             let mut out: Vec<MacroAction> = Vec::with_capacity(max_actions);
             let mut seen_masks: Vec<u128> = Vec::with_capacity(max_actions);
 
-            let mut push_plan = |first_move: Move, st_before_pass: &GameState| {
+            let mut push_plan = |seq_before_pass: &[Move], st_before_pass: &GameState| {
                 if out.len() >= max_actions {
                     return;
                 }
@@ -102,27 +107,34 @@ pub fn generate_macro_actions(
                 }
                 seen_masks.push(mask);
                 let mut after = st_before_pass.clone();
+                let mut moves = seq_before_pass.to_vec();
                 if after.phase == Phase::Building
                     && after.current_players.first().copied() == Some(pid)
                 {
                     apply_move(&mut after, Move::Pass, pid);
+                    moves.push(Move::Pass);
                 }
+                if moves.is_empty() {
+                    moves.push(Move::Pass);
+                }
+                let first_move = moves[0].clone();
                 let dv = eval_position(&after, pid, &vt_bot.weights) as f32 - base_vt;
                 let cf = encode_candidate_move(g, pid, &first_move, dv);
                 out.push(MacroAction {
                     first_move,
+                    moves,
                     after_state: after,
                     cand_features: cf,
                 });
             };
 
             // 1. Pass (0 builds)
-            push_plan(Move::Pass, g);
+            push_plan(&[], g);
 
             // 2. Cheapest chain & Heuristic-best chain (lengths 1..=8 so 2p / cash-rich endgames can jump 7-8 cities!)
             for cheapest_mode in [true, false] {
                 let mut sim = g.clone();
-                let mut first_mv: Option<Move> = None;
+                let mut chain: Vec<Move> = Vec::new();
                 for _ in 0..8 {
                     if sim.phase != Phase::Building
                         || sim.current_players.first().copied() != Some(pid)
@@ -199,9 +211,9 @@ pub fn generate_macro_actions(
                             })
                             .unwrap()
                     };
-                    let fm = first_mv.get_or_insert_with(|| chosen.clone()).clone();
+                    chain.push(chosen.clone());
                     apply_move(&mut sim, chosen, pid);
-                    push_plan(fm, &sim);
+                    push_plan(&chain, &sim);
                 }
             }
 
@@ -211,7 +223,7 @@ pub fn generate_macro_actions(
                 if matches!(mv, Move::Build { .. }) {
                     let mut sim = g.clone();
                     apply_move(&mut sim, mv.clone(), pid);
-                    push_plan(mv, &sim);
+                    push_plan(&[mv], &sim);
                 }
             }
 
@@ -229,7 +241,7 @@ pub fn generate_macro_actions(
                     | (p.uranium_left as u64)
                     | (((p.money.max(0) as u64) & 0xFFFF) << 32)
             };
-            let mut push_plan = |first_move: Move, st: &GameState| {
+            let mut push_plan = |seq_before_pass: &[Move], st: &GameState| {
                 if out.len() >= max_actions {
                     return;
                 }
@@ -239,35 +251,42 @@ pub fn generate_macro_actions(
                 }
                 seen.push(k);
                 let mut after = st.clone();
+                let mut moves = seq_before_pass.to_vec();
                 if after.phase == Phase::Resources
                     && after.current_players.first().copied() == Some(pid)
                 {
                     apply_move(&mut after, Move::Pass, pid);
+                    moves.push(Move::Pass);
                 }
+                if moves.is_empty() {
+                    moves.push(Move::Pass);
+                }
+                let first_move = moves[0].clone();
                 let dv = eval_position(&after, pid, &vt_bot.weights) as f32 - base_vt;
                 let cf = encode_candidate_move(g, pid, &first_move, dv);
                 out.push(MacroAction {
                     first_move,
+                    moves,
                     after_state: after,
                     cand_features: cf,
                 });
             };
 
-            push_plan(Move::Pass, g);
+            push_plan(&[], g);
             if g.map_id == MapId::India {
                 for mv in legal {
                     if matches!(mv, Move::BuyResource { .. }) {
                         let mut s = g.clone();
                         apply_move(&mut s, mv.clone(), pid);
-                        push_plan(mv, &s);
+                        push_plan(&[mv], &s);
                     }
                 }
                 return out;
             }
-            // Greedy fuel buying stopping points 1..6
+            // Greedy fuel buying stopping points 1..10
             let mut sim = g.clone();
-            let mut first_mv: Option<Move> = None;
-            for _ in 0..6 {
+            let mut chain: Vec<Move> = Vec::new();
+            for _ in 0..10 {
                 if sim.phase != Phase::Resources
                     || sim.current_players.first().copied() != Some(pid)
                 {
@@ -281,16 +300,16 @@ pub fn generate_macro_actions(
                 let Some(bmv) = best_buy else {
                     break;
                 };
-                let fm = first_mv.get_or_insert_with(|| bmv.clone()).clone();
+                chain.push(bmv.clone());
                 apply_move(&mut sim, bmv, pid);
-                push_plan(fm, &sim);
+                push_plan(&chain, &sim);
             }
             // Exact "fire-all-plants-this-round" bundle: greedily buy cheapest cubes that strictly
             // increase `calculate_max_cities_powered` for all owned plants (zero excess tank hoarding —
             // critical in final rounds like Hearty-castle-6328-3 R12!)
             {
                 let mut sim = g.clone();
-                let mut first_mv: Option<Move> = None;
+                let mut chain2: Vec<Move> = Vec::new();
                 for _ in 0..10 {
                     if sim.phase != Phase::Resources
                         || sim.current_players.first().copied() != Some(pid)
@@ -309,8 +328,6 @@ pub fn generate_macro_actions(
                     if buys.is_empty() {
                         break;
                     }
-                    // Pick the cheapest buy that either raises powerable capacity now OR brings a
-                    // multi-cube plant closer to firing (fuel needed for 1-round burn across plants)
                     let marginal = crate::features::compute_marginal_fuel_costs(
                         &sim,
                         &sim.players[pid as usize],
@@ -371,7 +388,6 @@ pub fn generate_macro_actions(
                                 crate::step::calculate_max_cities_powered(&s2, &tmp)
                             };
                             let price = marginal[r][0];
-                            // Prefer immediate powerable jump, then cheapest needed cube
                             let score = if next_pow > cur_cap_pow {
                                 100.0 - price
                             } else {
@@ -385,9 +401,9 @@ pub fn generate_macro_actions(
                     let Some((_, bmv)) = best_buy else {
                         break;
                     };
-                    let fm = first_mv.get_or_insert_with(|| bmv.clone()).clone();
+                    chain2.push(bmv.clone());
                     apply_move(&mut sim, bmv, pid);
-                    push_plan(fm, &sim);
+                    push_plan(&chain2, &sim);
                 }
             }
 
@@ -396,7 +412,7 @@ pub fn generate_macro_actions(
                 if matches!(mv, Move::BuyResource { .. }) {
                     let mut s = g.clone();
                     apply_move(&mut s, mv.clone(), pid);
-                    push_plan(mv, &s);
+                    push_plan(&[mv], &s);
                 }
             }
             out
@@ -491,7 +507,8 @@ pub fn generate_macro_actions(
                     let dv = eval_position(&after, pid, &vt_bot.weights) as f32 - base_vt;
                     let cf = encode_candidate_move(g, pid, &mv, dv);
                     MacroAction {
-                        first_move: mv,
+                        first_move: mv.clone(),
+                        moves: vec![mv],
                         after_state: after,
                         cand_features: cf,
                     }
@@ -706,8 +723,12 @@ impl MctsBot {
         let k = root_actions.len();
         let mut total_visits = vec![0u32; k];
         let mut total_q = vec![0.0f64; k];
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(2500);
 
-        for _ in 0..self.determinizations {
+        for det_i in 0..self.determinizations {
+            if det_i > 0 && std::time::Instant::now() >= deadline {
+                break;
+            }
             let world = determinize(g, player_id, rng);
             let mut arena: Vec<MctsNode> = Vec::with_capacity(self.sims_per_det + 2);
             arena.push(MctsNode::new(world));
@@ -735,6 +756,7 @@ impl MctsBot {
                     st.power_plants_deck = world_deck.clone();
                     MacroAction {
                         first_move: a.first_move.clone(),
+                        moves: a.moves.clone(),
                         after_state: st,
                         cand_features: a.cand_features,
                     }
@@ -747,8 +769,11 @@ impl MctsBot {
             arena[0].visits = 1;
             arena[0].value_sum = root_vals;
 
-            // Run `sims_per_det` PUCT simulations
-            for _ in 0..self.sims_per_det {
+            // Run `sims_per_det` PUCT simulations (guarded by 2.5s hard wall-clock budget)
+            for sim_i in 0..self.sims_per_det {
+                if sim_i >= 8 && (sim_i & 3) == 0 && std::time::Instant::now() >= deadline {
+                    break;
+                }
                 let mut path: Vec<usize> = vec![0];
                 let mut cur = 0usize;
 
@@ -936,6 +961,24 @@ impl Bot for MctsBot {
             .first()
             .map(|(a, _, _)| a.first_move.clone())
             .unwrap_or(Move::Pass)
+    }
+
+    fn choose_turn(&self, g: &GameState, player_id: u8, rng: &mut u64) -> Option<Vec<Move>> {
+        // In Resources, Building (when not triggered-endgame), and Bureaucracy, ONE MCTS root search
+        // already evaluates complete macro-turns — return the winning turn sequence directly (~12x faster!).
+        if !matches!(
+            g.phase,
+            Phase::Resources | Phase::Building | Phase::Bureaucracy
+        ) {
+            return None;
+        }
+        if g.phase == Phase::Building
+            && g.players.iter().any(|p| p.cities_count >= g.cities_to_end_game)
+        {
+            return None;
+        }
+        let ranked = self.search_root(g, player_id, rng);
+        ranked.into_iter().next().map(|(a, _, _)| a.moves)
     }
 }
 

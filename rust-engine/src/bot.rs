@@ -150,6 +150,11 @@ impl ValueWeights {
 pub trait Bot: Send + Sync {
     fn name(&self) -> &str;
     fn choose_move(&self, g: &GameState, player_id: u8, rng: &mut u64) -> Move;
+    /// Optional whole-turn macro planner (e.g. MCTS returning an entire Building/Resources turn
+    /// from a single search instead of re-searching on every individual cube or city!).
+    fn choose_turn(&self, _g: &GameState, _player_id: u8, _rng: &mut u64) -> Option<Vec<Move>> {
+        None
+    }
 }
 
 /// 1. Uniform random legal move bot.
